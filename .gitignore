@@ -1,0 +1,38 @@
+# ─── OS cruft ────────────────────────────────────────────────
+.DS_Store
+**/.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ─── Editor / IDE / AI-agent state ───────────────────────────
+.vscode/
+.idea/
+.claude/
+.codex/
+.omc/
+.omx/
+*.code-workspace
+
+# ─── SEGGER Embedded Studio — per-user session state ─────────
+# .emProject / .emSession pairs: the *.emProject is the real project
+# manifest and stays tracked; *.emSession is per-user window layout,
+# breakpoints and open-file state and should not be shared.
+**/*.emSession
+
+# ─── Build output ───────────────────────────────────────────
+# GCC / Makefile (armgcc) projects build into  _build/
+# SEGGER Embedded Studio builds into           Output/
+**/_build/
+**/Output/
+
+# ─── Stray compiler artifacts ───────────────────────────────
+# Only extensions the SDK never ships as deliverables are listed here.
+# *.hex, *.bin, *.a and *.lib are intentionally NOT ignored: the SDK
+# ships prebuilt SoftDevice images and static libraries that must stay
+# tracked.
+*.o
+*.d
+*.map
+*.lst
+*.i
+*.su
