@@ -61,9 +61,11 @@ int main(void)
     /* Configure board. */
     bsp_board_init(BSP_INIT_LEDS);
 
-    /* Toggle LEDs. */
+    /* Turn on the red LED. */
     bsp_board_led_invert(LED_R_IDX);
     nrf_delay_ms(500);
+    
+    /* Toggle LEDs. */
     while (true)
     {
         bsp_board_led_invert(LED_R_IDX);

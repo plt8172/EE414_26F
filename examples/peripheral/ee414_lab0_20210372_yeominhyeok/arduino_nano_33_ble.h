@@ -14,6 +14,8 @@ extern "C" {
 #define LED_G          NRF_GPIO_PIN_MAP(0,16)
 #define LED_B          NRF_GPIO_PIN_MAP(0,6)
 
+#define LEDS_ACTIVE_STATE 0
+
 #define LEDS_LIST { LED_R, LED_G, LED_B }
 
 #define LED_R_IDX 0
