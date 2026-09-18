@@ -11,6 +11,7 @@ Desktop.ini
 .codex/
 .omc/
 .omx/
+submissions/
 *.code-workspace
 
 # ─── SEGGER Embedded Studio — per-user session state ─────────
