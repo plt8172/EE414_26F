@@ -113,7 +113,12 @@ make it self-contained:
 
 - fix the relative include/source paths in the copied `.emProject`;
 - factor the repeated `../../../..` into a single `SDK_ROOT` project macro;
-- add a board-selection define instead of editing `boards.c` / `boards.h`;
+- add a board-selection define instead of editing `boards.c` / `boards.h`; this can be done by adding the following definition:
+    ```xml
+    c_preprocessor_definitions="CUSTOM_BOARD_INC=arduino_nano_33_ble;"
+    ```
+
+    in the `.emProject` file.
 - drop `.emProject` entries the project does not use.
 
 Lab project folders live under `examples/peripheral/` as
