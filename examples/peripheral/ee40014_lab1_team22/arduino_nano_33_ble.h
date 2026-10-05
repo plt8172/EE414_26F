@@ -22,9 +22,13 @@ extern "C" {
 #define LED_G_IDX 1
 #define LED_B_IDX 2
 
-// Arduino board mappings
+// I2C pin mappings
 #define ARDUINO_SCL_PIN             15    // SCL signal pin
 #define ARDUINO_SDA_PIN             14    // SDA signal pin
+
+// Pullup resistor definition
+#define PIN_VDD_ENV (22) //32*0+22
+#define PIN_R_PULLUP (32) //32*1+0
 
 #ifdef __cplusplus
 }
