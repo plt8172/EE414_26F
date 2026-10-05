@@ -1,5 +1,14 @@
 <!DOCTYPE CrossStudio_Project_File>
 <solution Name="ee40014_lab1" target="8" version="2">
+  <configuration
+    Name="Debug"
+    c_preprocessor_definitions="DEBUG; DEBUG_NRF"
+    gcc_optimization_level="None" />
+  <configuration
+    Name="Release"
+    c_preprocessor_definitions="NDEBUG"
+    gcc_optimization_level="Optimize For Size"
+    link_time_optimization="No" />
   <project Name="ee40014_lab1">
     <configuration
       Name="Common"
@@ -15,37 +24,45 @@
       arm_simulator_memory_simulation_parameter="RWX 00000000,00100000,FFFFFFFF;RWX 20000000,00010000,CDCDCDCD"
       arm_target_device_name="nRF52840_xxAA"
       arm_target_interface_type="SWD"
+      c_preprocessor_definitions="CUSTOM_BOARD_INC=arduino_nano_33_ble;BSP_DEFINES_ONLY;CONFIG_GPIO_AS_PINRESET;FLOAT_ABI_HARD;INITIALIZE_USER_SECTIONS;NO_VTOR_CONFIG;NRF52840_XXAA;"
       c_user_include_directories="../;../config;$(SDK_ROOT)/components;$(SDK_ROOT)/components/boards;$(SDK_ROOT)/components/drivers_nrf/nrf_soc_nosd;$(SDK_ROOT)/components/libraries/atomic;$(SDK_ROOT)/components/libraries/balloc;$(SDK_ROOT)/components/libraries/bsp;$(SDK_ROOT)/components/libraries/delay;$(SDK_ROOT)/components/libraries/experimental_section_vars;$(SDK_ROOT)/components/libraries/log;$(SDK_ROOT)/components/libraries/log/src;$(SDK_ROOT)/components/libraries/memobj;$(SDK_ROOT)/components/libraries/ringbuf;$(SDK_ROOT)/components/libraries/strerror;$(SDK_ROOT)/components/libraries/util;$(SDK_ROOT)/components/toolchain/cmsis/include;$(SDK_ROOT)/external/fprintf;$(SDK_ROOT)/external/segger_rtt;$(SDK_ROOT)/integration/nrfx;$(SDK_ROOT)/integration/nrfx/legacy;$(SDK_ROOT)/modules/nrfx;$(SDK_ROOT)/modules/nrfx/drivers/include;$(SDK_ROOT)/modules/nrfx/hal;$(SDK_ROOT)/modules/nrfx/mdk;"
-      c_preprocessor_definitions="BOARD_PCA10056;BSP_DEFINES_ONLY;CONFIG_GPIO_AS_PINRESET;FLOAT_ABI_HARD;INITIALIZE_USER_SECTIONS;NO_VTOR_CONFIG;NRF52840_XXAA;"
-      debug_target_connection="J-Link"
-      gcc_entry_point="Reset_Handler"
-      macros="SDK_ROOT=../../../..;CMSIS_CONFIG_TOOL=$(SDK_ROOT)/external_tools/cmsisconfig/CMSIS_Configuration_Wizard.jar"
       debug_register_definition_file="$(SDK_ROOT)/modules/nrfx/mdk/nrf52840.svd"
       debug_start_from_entry_point_symbol="No"
-      gcc_debugging_level="Level 3"      linker_output_format="hex"
-      linker_printf_width_precision_supported="Yes"
+      debug_target_connection="J-Link"
+      gcc_debugging_level="Level 3"
+      gcc_entry_point="Reset_Handler"
+      linker_output_format="hex"
       linker_printf_fmt_level="long"
+      linker_printf_width_precision_supported="Yes"
       linker_scanf_fmt_level="long"
       linker_section_placement_file="flash_placement.xml"
       linker_section_placement_macros="FLASH_PH_START=0x0;FLASH_PH_SIZE=0x100000;RAM_PH_START=0x20000000;RAM_PH_SIZE=0x40000;FLASH_START=0x0;FLASH_SIZE=0x100000;RAM_START=0x20000000;RAM_SIZE=0x40000"
-      
       linker_section_placements_segments="FLASH1 RX 0x0 0x100000;RAM1 RWX 0x20000000 0x40000"
+      macros="SDK_ROOT=../../../..;CMSIS_CONFIG_TOOL=$(SDK_ROOT)/external_tools/cmsisconfig/CMSIS_Configuration_Wizard.jar"
       project_directory=""
       project_type="Executable" />
-      <folder Name="Segger Startup Files">
-        <file file_name="$(StudioDir)/source/thumb_crt0.s" />
-      </folder>
-    <folder Name="nRF_Log">
-      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_backend_rtt.c" />
-      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_backend_serial.c" />
-      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_backend_uart.c" />
-      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_default_backends.c" />
-      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_frontend.c" />
-      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_str_formatter.c" />
+    <folder Name="Application">
+      <file file_name="../main.c" />
+      <file file_name="../config/sdk_config.h" />
     </folder>
     <folder Name="Board Definition">
-      <file file_name="$(SDK_ROOT)/components/boards/boards.c" />
       <file file_name="../arduino_nano_33_ble.h" />
+      <file file_name="$(SDK_ROOT)/components/boards/boards.c" />
+    </folder>
+    <folder Name="None">
+      <file file_name="$(SDK_ROOT)/modules/nrfx/mdk/ses_startup_nrf52840.s" />
+      <file file_name="$(SDK_ROOT)/modules/nrfx/mdk/ses_startup_nrf_common.s" />
+      <file file_name="$(SDK_ROOT)/modules/nrfx/mdk/system_nrf52840.c" />
+    </folder>
+    <folder Name="nRF_Drivers">
+      <file file_name="$(SDK_ROOT)/integration/nrfx/legacy/nrf_drv_twi.c" />
+      <file file_name="$(SDK_ROOT)/integration/nrfx/legacy/nrf_drv_uart.c" />
+      <file file_name="$(SDK_ROOT)/modules/nrfx/soc/nrfx_atomic.c" />
+      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/prs/nrfx_prs.c" />
+      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_twi.c" />
+      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_twim.c" />
+      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_uart.c" />
+      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_uarte.c" />
     </folder>
     <folder Name="nRF_Libraries">
       <file file_name="$(SDK_ROOT)/components/libraries/util/app_error.c" />
@@ -61,36 +78,23 @@
       <file file_name="$(SDK_ROOT)/components/libraries/ringbuf/nrf_ringbuf.c" />
       <file file_name="$(SDK_ROOT)/components/libraries/strerror/nrf_strerror.c" />
     </folder>
-    <folder Name="nRF_Drivers">
-      <file file_name="$(SDK_ROOT)/integration/nrfx/legacy/nrf_drv_twi.c" />
-      <file file_name="$(SDK_ROOT)/integration/nrfx/legacy/nrf_drv_uart.c" />
-      <file file_name="$(SDK_ROOT)/modules/nrfx/soc/nrfx_atomic.c" />
-      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/prs/nrfx_prs.c" />
-      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_twi.c" />
-      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_twim.c" />
-      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_uart.c" />
-      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_uarte.c" />
-    </folder>
-    <folder Name="Application">
-      <file file_name="../main.c" />
-      <file file_name="../config/sdk_config.h" />
+    <folder Name="nRF_Log">
+      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_backend_rtt.c" />
+      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_backend_serial.c" />
+      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_backend_uart.c" />
+      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_default_backends.c" />
+      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_frontend.c" />
+      <file file_name="$(SDK_ROOT)/components/libraries/log/src/nrf_log_str_formatter.c" />
     </folder>
     <folder Name="nRF_Segger_RTT">
       <file file_name="$(SDK_ROOT)/external/segger_rtt/SEGGER_RTT.c" />
-      <file file_name="$(SDK_ROOT)/external/segger_rtt/SEGGER_RTT_Syscalls_SES.c" />
       <file file_name="$(SDK_ROOT)/external/segger_rtt/SEGGER_RTT_printf.c" />
+      <file file_name="$(SDK_ROOT)/external/segger_rtt/SEGGER_RTT_Syscalls_SES.c">
+        <configuration Name="Debug" build_exclude_from_build="Yes" />
+      </file>
     </folder>
-    <folder Name="None">
-      <file file_name="$(SDK_ROOT)/modules/nrfx/mdk/ses_startup_nrf52840.s" />
-      <file file_name="$(SDK_ROOT)/modules/nrfx/mdk/ses_startup_nrf_common.s" />
-      <file file_name="$(SDK_ROOT)/modules/nrfx/mdk/system_nrf52840.c" />
+    <folder Name="Segger Startup Files">
+      <file file_name="$(StudioDir)/source/thumb_crt0.s" />
     </folder>
   </project>
-  <configuration Name="Release"
-    c_preprocessor_definitions="NDEBUG"
-    link_time_optimization="No"    gcc_optimization_level="Optimize For Size" />
-  <configuration Name="Debug"
-    c_preprocessor_definitions="DEBUG; DEBUG_NRF"
-    gcc_optimization_level="None"/>
-
 </solution>
