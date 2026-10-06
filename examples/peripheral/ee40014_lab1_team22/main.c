@@ -46,6 +46,7 @@
 /* other registers */
 #define APDS_REG_GSTATUS    0xAFU
 #define APDS_REG_GFLVL      0xAEU
+#define APDS_REG_GFIFO      0xFCU // Gesture FIFO Data: 0xFC - 0xFF (U, D, L, R)
 
 
 /* TWI instance ID & definition. */
@@ -209,6 +210,21 @@ int gestureFIFOAvailable() {
     return r;
 }
 
+bool readGFIFO(uint8_t* buf, uint8_t len) {
+    ret_code_t err_code;
+    uint8_t reg = APDS_REG_GFIFO;
+
+    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
+    if (err_code != 0) return false;
+    nrf_delay_ms(20);
+
+    err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, buf, len);
+    if (err_code != 0) return false;
+    nrf_delay_ms(20);
+
+    return true;
+}
+
 bool enableGesture() {
     uint8_t r;
     nrf_delay_ms(10);
@@ -242,9 +258,8 @@ int handleGesture() {
   int available = gestureFIFOAvailable();
   if (available <= 0) return 0;
 
-  uint8_t fifo_data[128];
-  uint8_t bytes_read = 
-  (fifo_data, available * 4);
+  uint8_t fifo_data[32*4]; // 4 bytes * 4 registers (u, d, l, r)
+  uint8_t bytes_read = readGFIFO(fifo_data, available * 4);
   nrf_delay_ms(10);
 
   for (int i = 0; i+3 < available*4; i+=4) {
@@ -284,6 +299,8 @@ int handleGesture() {
 	  _gestureDirInY = _gestureDirectionY;
     }
   }
+
+  return 0;
 }
 /******************** Functions for gesture sensing ********************/
 /***********************************************************************/
