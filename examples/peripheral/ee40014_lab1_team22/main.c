@@ -29,6 +29,13 @@
 #define GPULSE_INIT         0x8FU
 
 /**
+ * GCONFIG2 register configuration
+ * GWTIME: 0xA3<2:0>
+ */
+#define APDS_REG_GCONFIG2   0xA3U
+#define GCONFIG2_INIT       0x02U
+
+/**
  * GCONFIG4 register configuration
  * GIEN: 0xAB<1>
  * GMODE: 0xAB<0>
@@ -91,6 +98,13 @@ void APDS_init(void)
     /* Step 2: gesture interrupt enable & gesture mode */
     reg[0] = APDS_REG_GCONFIG4;
     reg[1] = GCONFIG4_INIT;
+    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
+    APP_ERROR_CHECK(err_code);
+    nrf_delay_ms(10);
+
+    // extra: wait time config
+    reg[0] = APDS_REG_GCONFIG2;
+    reg[1] = GCONFIG2_INIT;
     err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
     APP_ERROR_CHECK(err_code);
     nrf_delay_ms(10);
@@ -196,16 +210,16 @@ int readGesture() {
 
 int gestureFIFOAvailable() {
     uint8_t r;
-    nrf_delay_ms(10);
+    nrf_delay_ms(5);
 
     if (!getGSTATUS(&r)) return -1;
-    nrf_delay_ms(10);
+    nrf_delay_ms(5);
 
     if ((r & 0x01U) == 0) return -2; // GVALID(Gesture FIFO Data): GSTATUS<0>.
-    nrf_delay_ms(10);
+    nrf_delay_ms(5);
 
     if (!getGFLVL(&r)) return -3;
-    nrf_delay_ms(10);
+    nrf_delay_ms(5);
 
     return r;
 }
@@ -216,11 +230,11 @@ bool readGFIFO(uint8_t* buf, uint8_t len) {
 
     err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
     if (err_code != 0) return false;
-    nrf_delay_ms(20);
+    nrf_delay_ms(10);
 
     err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, buf, len);
     if (err_code != 0) return false;
-    nrf_delay_ms(20);
+    nrf_delay_ms(10);
 
     return true;
 }
@@ -252,14 +266,15 @@ bool enableGesture() {
 
 int handleGesture() {
   // You may change the threshold for better use of gesture sensing
-  const int gestureThreshold = 20;
+  const int gestureThreshold = 30;
   nrf_delay_ms(10);
 
   int available = gestureFIFOAvailable();
+  NRF_LOG_INFO("Available: %d", available);
   if (available <= 0) return 0;
 
   uint8_t fifo_data[32*4]; // 4 bytes * 4 registers (u, d, l, r)
-  uint8_t bytes_read = readGFIFO(fifo_data, available * 4);
+  if (!readGFIFO(fifo_data, available * 4)) return 0;
   nrf_delay_ms(10);
 
   for (int i = 0; i+3 < available*4; i+=4) {
@@ -275,7 +290,7 @@ int handleGesture() {
 	  if (_gestureDirInX != 0 || _gestureDirInY != 0) {
 	    int totalX = _gestureDirInX - _gestureDirectionX;
 	    int totalY = _gestureDirInY - _gestureDirectionY;
-	    NRF_LOG_INFO("OUT %d, %d",totalX,totalY);
+	    // NRF_LOG_INFO("OUT %d, %d",totalX,totalY);
 
 	    if (totalX < -_gestureSensitivity) { _detectedGesture = GESTURE_LEFT; }
 	    if (totalX > _gestureSensitivity) { _detectedGesture = GESTURE_RIGHT; }
@@ -379,17 +394,16 @@ int main(void)
         /* Control the LEDs from detected gesture */
         int gesture = readGesture();
 
+        bsp_board_leds_off();
+        
         switch (gesture) {
             case GESTURE_UP:                            // red
-                bsp_board_leds_off();
                 bsp_board_led_on(LED_R_IDX);
                 break;
             case GESTURE_DOWN:                          // blue
-                bsp_board_leds_off();
                 bsp_board_led_on(LED_B_IDX);
                 break;
             case GESTURE_LEFT:                          // green
-                bsp_board_leds_off();
                 bsp_board_led_on(LED_G_IDX);
                 break;
             case GESTURE_RIGHT:                         // white
