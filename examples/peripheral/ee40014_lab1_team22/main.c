@@ -252,7 +252,7 @@ bool enableGesture() {
 
 int handleGesture() {
   // You may change the threshold for better use of gesture sensing
-  const int gestureThreshold = 30;
+  const int gestureThreshold = 20;
   nrf_delay_ms(10);
 
   int available = gestureFIFOAvailable();
@@ -268,7 +268,7 @@ int handleGesture() {
     d = fifo_data[i+1];
     l = fifo_data[i+2];
     r = fifo_data[i+3];
-    NRF_LOG_INFO("%x,%x,%x,%x",u,d,l,r);
+    // NRF_LOG_INFO("%x,%x,%x,%x",u,d,l,r);
 
     if ((u<gestureThreshold) && (d<gestureThreshold) && (l<gestureThreshold) && (r<gestureThreshold)) {
 	  _gestureIn = true;
@@ -373,39 +373,36 @@ int main(void)
         // Enable the Gesture Sensor
         if (!_gestureEnabled) enableGesture();
 
-        // Set the Gesture sensing as FIFO
-        if (gestureFIFOAvailable() > 0) {
-            handleGesture();
+        handleGesture();
 
-            /******************************************/
-            /* Control the LEDs from detected gesture */
-            int gesture = readGesture();
+        /******************************************/
+        /* Control the LEDs from detected gesture */
+        int gesture = readGesture();
 
-            switch (gesture) {
-                case GESTURE_UP:                            // red
-                    bsp_board_leds_off();
-                    bsp_board_led_on(LED_R_IDX);
-                    break;
-                case GESTURE_DOWN:                          // blue
-                    bsp_board_leds_off();
-                    bsp_board_led_on(LED_B_IDX);
-                    break;
-                case GESTURE_LEFT:                          // green
-                    bsp_board_leds_off();
-                    bsp_board_led_on(LED_G_IDX);
-                    break;
-                case GESTURE_RIGHT:                         // white
-                    bsp_board_leds_on();
-                    break;
-                default:                                    // hold current color
-                    break;
-            }
-
-            if (gesture != GESTURE_NONE) {
-                NRF_LOG_INFO("gesture: %d", gesture);
-                NRF_LOG_FLUSH();
-            }
-            /******************************************/
+        switch (gesture) {
+            case GESTURE_UP:                            // red
+                bsp_board_leds_off();
+                bsp_board_led_on(LED_R_IDX);
+                break;
+            case GESTURE_DOWN:                          // blue
+                bsp_board_leds_off();
+                bsp_board_led_on(LED_B_IDX);
+                break;
+            case GESTURE_LEFT:                          // green
+                bsp_board_leds_off();
+                bsp_board_led_on(LED_G_IDX);
+                break;
+            case GESTURE_RIGHT:                         // white
+                bsp_board_leds_on();
+                break;
+            default:                                    // hold current color
+                break;
         }
+
+        if (gesture != GESTURE_NONE) {
+            NRF_LOG_INFO("gesture: %d", gesture);
+            NRF_LOG_FLUSH();
+        }
+        /******************************************/
     }
 }
