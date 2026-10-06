@@ -365,6 +365,8 @@ int main(void)
     twi_init();
 
     APDS_init();
+
+    bsp_board_init(BSP_INIT_LEDS);
     /**********************************************/
 
     while(true) {
@@ -377,10 +379,32 @@ int main(void)
 
             /******************************************/
             /* Control the LEDs from detected gesture */
+            int gesture = readGesture();
 
+            switch (gesture) {
+                case GESTURE_UP:                            // red
+                    bsp_board_leds_off();
+                    bsp_board_led_on(LED_R_IDX);
+                    break;
+                case GESTURE_DOWN:                          // blue
+                    bsp_board_leds_off();
+                    bsp_board_led_on(LED_B_IDX);
+                    break;
+                case GESTURE_LEFT:                          // green
+                    bsp_board_leds_off();
+                    bsp_board_led_on(LED_G_IDX);
+                    break;
+                case GESTURE_RIGHT:                         // white
+                    bsp_board_leds_on();
+                    break;
+                default:                                    // hold current color
+                    break;
+            }
 
-
-
+            if (gesture != GESTURE_NONE) {
+                NRF_LOG_INFO("gesture: %d", gesture);
+                NRF_LOG_FLUSH();
+            }
             /******************************************/
         }
     }
