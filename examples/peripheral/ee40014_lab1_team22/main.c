@@ -36,10 +36,16 @@
 #define APDS_REG_GCONFIG4   0xABU
 #define GCONFIG4_INIT       0x03U
 
+/**
+ * ENABLE register configuration
+ * PON: 0x80<0>
+ */
+#define APDS_REG_ENABLE     0x80U
+#define ENABLE_PON          0x01U
+
 /* other registers */
 #define APDS_REG_GSTATUS    0xAFU
 #define APDS_REG_GFLVL      0xAEU
-#define APDS_REG_ENABLE     0x80U
 
 
 /* TWI instance ID & definition. */
@@ -79,12 +85,21 @@ void APDS_init(void)
     uint8_t reg[2] = {APDS_REG_GPULSE, GPULSE_INIT};
     err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
     APP_ERROR_CHECK(err_code);
+    nrf_delay_ms(10);
 
     /* Step 2: gesture interrupt enable & gesture mode */
     reg[0] = APDS_REG_GCONFIG4;
     reg[1] = GCONFIG4_INIT;
     err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
     APP_ERROR_CHECK(err_code);
+    nrf_delay_ms(10);
+
+    /* Step 3: sensor power on */
+    reg[0] = APDS_REG_ENABLE;
+    reg[1] = ENABLE_PON;
+    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
+    APP_ERROR_CHECK(err_code);
+    nrf_delay_ms(10);
 }
 
 
