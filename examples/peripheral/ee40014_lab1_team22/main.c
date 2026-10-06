@@ -135,41 +135,56 @@ bool getGSTATUS(uint8_t* r) {
     ret_code_t err_code;
     uint8_t reg = APDS_REG_GSTATUS;
 
-    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, true); // repeated start
-    APP_ERROR_CHECK(err_code);
+    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
+    if (err_code != 0) return false;
+    nrf_delay_ms(10);
 
     err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, r, 1);
-    APP_ERROR_CHECK(err_code);
+    if (err_code != 0) return false;
+    nrf_delay_ms(10);
+
+    return true;
 }
 
 bool getGFLVL(uint8_t* r) {
     ret_code_t err_code;
     uint8_t reg = APDS_REG_GFLVL;
 
-    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, true); // repeated start
-    APP_ERROR_CHECK(err_code);
+    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
+    if (err_code != 0) return false;
+    nrf_delay_ms(10);
 
     err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, r, 1);
-    APP_ERROR_CHECK(err_code);
+    if (err_code != 0) return false;
+    nrf_delay_ms(10);
+
+    return true;
 }
 
 bool getENABLE(uint8_t* r) {
     ret_code_t err_code;
     uint8_t reg = APDS_REG_ENABLE;
 
-    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, true); // repeated start
-    APP_ERROR_CHECK(err_code);
+    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
+    if (err_code != 0) return false;
+    nrf_delay_ms(10);
 
     err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, r, 1);
-    APP_ERROR_CHECK(err_code);
+    if (err_code != 0) return false;
+    nrf_delay_ms(10);
+
+    return true;
 }
 
 bool setENABLE(uint8_t r) {
     ret_code_t err_code;
     uint8_t reg[2] = {APDS_REG_ENABLE, r};
 
-    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false); // repeated start
-    APP_ERROR_CHECK(err_code);
+    err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
+    if (err_code != 0) return false;
+    nrf_delay_ms(10);
+
+    return true;
 }
 
 int readGesture() {
@@ -180,37 +195,42 @@ int readGesture() {
 
 int gestureFIFOAvailable() {
     uint8_t r;
-    
     nrf_delay_ms(10);
+
     if (!getGSTATUS(&r)) return -1;
     nrf_delay_ms(10);
+
     if ((r & 0x01U) == 0) return -2; // GVALID(Gesture FIFO Data): GSTATUS<0>.
-    
     nrf_delay_ms(10);
+
     if (!getGFLVL(&r)) return -3;
     nrf_delay_ms(10);
+
     return r;
 }
 
 bool enableGesture() {
     uint8_t r;
-
     nrf_delay_ms(10);
+
     if (!getENABLE(&r)) return false;
-
     nrf_delay_ms(10);
+
     if ((r & 0x40) != 0) { // gesture enable: 0x80<6>
         _gestureEnabled = true;
         return true;
     }
-
     nrf_delay_ms(10);
+
     r |= 0x40; // gesture enable: 0x80<6>
     nrf_delay_ms(10);
+
     bool res = setENABLE(r);
     nrf_delay_ms(10);
+
     _gestureEnabled = res;
     nrf_delay_ms(10);
+
     return res;
 }
 
