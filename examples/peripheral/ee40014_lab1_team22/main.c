@@ -409,7 +409,7 @@ int main(void)
             case GESTURE_RIGHT:                         // white
                 bsp_board_leds_on();
                 break;
-            default:                                    // hold current color
+            default:
                 break;
         }
 
