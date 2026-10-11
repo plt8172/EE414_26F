@@ -16,13 +16,6 @@ usage() {
 [ "$#" -eq 1 ] || usage
 
 PROJECT_NAME=$1
-case "$PROJECT_NAME" in
-    ee414_lab[0-9]*_*) ;;
-    *)
-        echo "error: expected a project directory named like ee414_lab0_studentID_name" >&2
-        exit 2
-        ;;
-esac
 
 PROJECT_DIR="$REPO_ROOT/examples/peripheral/$PROJECT_NAME"
 [ -d "$PROJECT_DIR" ] || {
