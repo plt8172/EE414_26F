@@ -10,6 +10,6 @@ enum {
 
 void apds9960_init(void);
 
-int readGesture();
-bool enableGesture();
-int handleGesture();
+bool enableGesture(void);
+int readGesture(void);
+int handleGesture(void);

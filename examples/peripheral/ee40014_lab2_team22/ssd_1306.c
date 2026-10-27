@@ -3,6 +3,7 @@
  * reference: $(SDK_ROOT)/examples/peripheral/twi_master_using_nrf_twi_mngr/
  */
 
+#include <string.h>
 
 #include "ssd_1306.h"
 #include "boards.h"
@@ -11,7 +12,6 @@
 #include "app_error.h"
 
 #include "nrf_twi_mngr.h"
-#include "nrf_log.h"
 
 
 // SSD1306 slave address: 0x3C
@@ -21,8 +21,10 @@
 #define OLED_CTRL_CMD               0x00U
 #define OLED_CTRL_DATA              0x40U
 
+
 /* Maximum byte for one OLED transaction. */
 #define OLED_MAX_TRANSFER_BYTE      128
+
 
 /* TWI instance for OLED ID & definition. */
 #define TWI_INSTANCE_ID             1
@@ -30,9 +32,16 @@
 NRF_TWI_MNGR_DEF(m_oled, MAX_PENDING_TRANSACTIONS, TWI_INSTANCE_ID); // Macro definition for OLED twi manager.
 
 
-/* Display assets: page-major bytes, bit 0 is the top pixel of each page.
- * Logo: labLogoW.png, scaled to fit 128x64 while preserving its aspect ratio.
- * Digits: 14x16 pixels each (two pages), white on black; 0..9 then colon.
+static void twi_config(void);
+static ret_code_t OLED_write(const uint8_t* data, uint8_t len, uint8_t ctrl_type);
+static ret_code_t OLED_clear(void);
+static ret_code_t OLED_draw_bitmap(const uint8_t *data, uint8_t x, uint8_t page, uint8_t width, uint8_t page_count);
+
+
+/**
+ * Display assets: page-major bytes, bit 0 is the top pixel of each page.
+ * oled_logo: labLogoW.png, scaled to fit 128x64 while preserving its aspect ratio.
+ * oled_digits: 14x16 pixels each (two pages), white on black; 0..9 then colon.
  */
 static const uint8_t oled_logo[128 * 8] = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x1F, 0xFF, 0xFF,
@@ -150,7 +159,7 @@ static const uint8_t oled_digits[11][14 * 2] = {
 
 
 /* Initialization function for OLED transaction. */
-static void twi_config()
+static void twi_config(void)
 {
   ret_code_t err_code;
 
@@ -167,6 +176,27 @@ static void twi_config()
 }
 
 
+/* Initializing OLED display. */
+void ssd1306_init(void)
+{
+  twi_config();
+
+  ret_code_t err_code;
+
+  static const uint8_t oled_init_cmd[] = {
+      0xAE, 0xA8, 0x3F, 0xD3, 0x00, 0x40, 0xA1, 
+      0xC8, 0xDA, 0x12, 0x81, 0x7F, 0xA4, 0xA6, 
+      0xD5, 0x80, 0x8D, 0x14, 0x20, 0x00, 0xAF
+  }; // Array for initializing display
+
+  err_code = OLED_write(oled_init_cmd, sizeof(oled_init_cmd), OLED_CTRL_CMD);
+  APP_ERROR_CHECK(err_code);
+
+  err_code = OLED_clear();
+  APP_ERROR_CHECK(err_code);
+}
+
+
 /* Write function for OLED transaction. */
 static ret_code_t OLED_write(const uint8_t* data, uint8_t len, uint8_t ctrl_type) {
   if (len > OLED_MAX_TRANSFER_BYTE) return NRF_ERROR_INVALID_LENGTH; // Prevent over-length transferring
@@ -179,7 +209,7 @@ static ret_code_t OLED_write(const uint8_t* data, uint8_t len, uint8_t ctrl_type
 
 
 /* Clearing OLED display with zero. */
-static ret_code_t OLED_clear() {
+static ret_code_t OLED_clear(void) {
   const uint8_t addr_cmd[] = {0x21, 0x00, 0x7F, 0x22, 0x00, 0x07}; // Designating the range of clearing
   ret_code_t err_code = OLED_write(addr_cmd, sizeof(addr_cmd), OLED_CTRL_CMD);
   if (err_code != NRF_SUCCESS) return err_code;
@@ -188,23 +218,6 @@ static ret_code_t OLED_clear() {
     err_code = OLED_write(dummy, OLED_MAX_TRANSFER_BYTE, OLED_CTRL_DATA);
     if (err_code != NRF_SUCCESS) return err_code;
   }
-  return err_code;
-}
-
-
-/* Initializing OLED display. */
-ret_code_t ssd1306_init()
-{
-  twi_config();
-
-  static const uint8_t oled_init_cmd[] = {
-      0xAE, 0xA8, 0x3F, 0xD3, 0x00, 0x40, 0xA1, 
-      0xC8, 0xDA, 0x12, 0x81, 0x7F, 0xA4, 0xA6, 
-      0xD5, 0x80, 0x8D, 0x14, 0x20, 0x00, 0xAF
-  }; // Array for initializing display
-
-  ret_code_t err_code = OLED_write(oled_init_cmd, sizeof(oled_init_cmd), OLED_CTRL_CMD);
-  OLED_clear();
   return err_code;
 }
 

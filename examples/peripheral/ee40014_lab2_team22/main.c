@@ -2,9 +2,6 @@
  * source code for KAIST EE40014 lab2, 2026 Fall
  */
 
-
-#include <stdio.h>
-#include <string.h>
 #include "boards.h"
 #include "app_util_platform.h"
 #include "app_error.h"
@@ -58,10 +55,14 @@ int main(void)
     NRF_LOG_FLUSH();
 
     apds9960_init();
-    APP_ERROR_CHECK(ssd1306_init());
+    ssd1306_init();
 
     bsp_board_init(BSP_INIT_LEDS);
     /**********************************************/
+
+    int gesture;
+    ret_code_t err_code;
+    OLED_show_clock();
 
     while(true) {
         // Enable the Gesture Sensor
@@ -70,26 +71,29 @@ int main(void)
 
         /******************************************/
         /* Control the LEDs from detected gesture */
-        int gesture = readGesture();
-
         bsp_board_leds_off();
+        gesture = readGesture();
         
         switch (gesture) {
             case GESTURE_UP:                            // red
                 bsp_board_led_on(LED_R_IDX);
-                APP_ERROR_CHECK(OLED_set_inverted(true));
+                err_code = OLED_set_inverted(true);
+                if (err_code != NRF_SUCCESS) NRF_LOG_INFO("OLED_set_inverted failed!");
                 break;
             case GESTURE_DOWN:                          // blue
                 bsp_board_led_on(LED_B_IDX);
-                APP_ERROR_CHECK(OLED_set_inverted(false));
+                err_code = OLED_set_inverted(false);
+                if (err_code != NRF_SUCCESS) NRF_LOG_INFO("OLED_set_inverted failed!");
                 break;
             case GESTURE_LEFT:                          // green
                 bsp_board_led_on(LED_G_IDX);
-                APP_ERROR_CHECK(OLED_show_logo());
+                err_code = OLED_show_logo();
+                if (err_code != NRF_SUCCESS) NRF_LOG_INFO("OLED_show_logo failed!");
                 break;
             case GESTURE_RIGHT:                         // white
                 bsp_board_leds_on();
-                APP_ERROR_CHECK(OLED_show_clock());
+                err_code = OLED_show_clock();
+                if (err_code != NRF_SUCCESS) NRF_LOG_INFO("OLED_show_clock failed!");
                 break;
             default:
                 break;

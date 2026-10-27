@@ -13,6 +13,7 @@
 #include "nrf_delay.h"
 #include "nrf_log.h"
 
+
 // APDS-9960 slave address: 0x39
 #define APDS_ADDR           0x39U
 
@@ -157,11 +158,11 @@ static bool getGSTATUS(uint8_t* r) {
     uint8_t reg = APDS_REG_GSTATUS;
 
     err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
-    if (err_code != 0) return false;
+    if (err_code != NRF_SUCCESS) return false;
     nrf_delay_ms(10);
 
     err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, r, 1);
-    if (err_code != 0) return false;
+    if (err_code != NRF_SUCCESS) return false;
     nrf_delay_ms(10);
 
     return true;
@@ -172,11 +173,11 @@ static bool getGFLVL(uint8_t* r) {
     uint8_t reg = APDS_REG_GFLVL;
 
     err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
-    if (err_code != 0) return false;
+    if (err_code != NRF_SUCCESS) return false;
     nrf_delay_ms(10);
 
     err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, r, 1);
-    if (err_code != 0) return false;
+    if (err_code != NRF_SUCCESS) return false;
     nrf_delay_ms(10);
 
     return true;
@@ -187,11 +188,11 @@ static bool getENABLE(uint8_t* r) {
     uint8_t reg = APDS_REG_ENABLE;
 
     err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
-    if (err_code != 0) return false;
+    if (err_code != NRF_SUCCESS) return false;
     nrf_delay_ms(10);
 
     err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, r, 1);
-    if (err_code != 0) return false;
+    if (err_code != NRF_SUCCESS) return false;
     nrf_delay_ms(10);
 
     return true;
@@ -202,7 +203,7 @@ static bool setENABLE(uint8_t r) {
     uint8_t reg[2] = {APDS_REG_ENABLE, r};
 
     err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
-    if (err_code != 0) return false;
+    if (err_code != NRF_SUCCESS) return false;
     nrf_delay_ms(10);
 
     return true;
@@ -213,17 +214,17 @@ static bool readGFIFO(uint8_t* buf, uint8_t len) {
     uint8_t reg = APDS_REG_GFIFO;
 
     err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
-    if (err_code != 0) return false;
+    if (err_code != NRF_SUCCESS) return false;
     nrf_delay_ms(10);
 
     err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, buf, len);
-    if (err_code != 0) return false;
+    if (err_code != NRF_SUCCESS) return false;
     nrf_delay_ms(10);
 
     return true;
 }
 
-static int gestureFIFOAvailable() {
+static int gestureFIFOAvailable(void) {
     uint8_t r;
     nrf_delay_ms(5);
 
@@ -241,13 +242,7 @@ static int gestureFIFOAvailable() {
 /******************** Helper functions for gesture sensing ********************/
 /******************************************************************************/
 
-int readGesture() {
-    int gesture = _detectedGesture;
-    _detectedGesture = GESTURE_NONE;
-    return gesture;
-} 
-
-bool enableGesture() {
+bool enableGesture(void) {
     if (_gestureEnabled) return true;
 
     uint8_t r;
@@ -274,7 +269,13 @@ bool enableGesture() {
     return res;
 }
 
-int handleGesture() {
+int readGesture(void) {
+    int gesture = _detectedGesture;
+    _detectedGesture = GESTURE_NONE;
+    return gesture;
+} 
+
+int handleGesture(void) {
   // You may change the threshold for better use of gesture sensing
   const int gestureThreshold = 30;
   nrf_delay_ms(10);
