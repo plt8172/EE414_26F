@@ -260,8 +260,8 @@ ret_code_t OLED_show_clock(void)
     if (err_code != NRF_SUCCESS) return err_code;
 
     for (uint8_t i = 0; i < sizeof(time) - 1; i++) {
-        uint8_t digits = time[i] == ':' ? 10 : (uint8_t)(time[i] - '0');
-        err_code = OLED_draw_bitmap(oled_digits[i], 8 + i * 14, 3, 14, 2);
+        uint8_t digit = time[i] == ':' ? 10 : (uint8_t)(time[i] - '0');
+        err_code = OLED_draw_bitmap(oled_digits[digit], 8 + i * 14, 3, 14, 2);
         if (err_code != NRF_SUCCESS) return err_code;
     }
     return NRF_SUCCESS;
