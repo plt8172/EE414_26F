@@ -7,6 +7,7 @@ extern "C" {
 
 #include "nrf_gpio.h"
 
+
 // LEDs definitions for Arduino Nano 33 BLE
 #define LEDS_NUMBER    3
 
@@ -22,16 +23,20 @@ extern "C" {
 #define LED_G_IDX 1
 #define LED_B_IDX 2
 
-// I2C pin mappings
-#define ARDUINO_SCL_PIN             15    // SCL signal pin for APDS Communication
-#define ARDUINO_SDA_PIN             14    // SDA signal pin for APDS Communication
 
-#define OLED_SCL_PIN                2     // SCL signal pin for OLED Communication
-#define OLED_SDA_PIN                31    // SDA signal pin for OLED Communication
+// integrated I2C pin mappings
+#define ARDUINO_SCL1_PIN            15    // SCL signal pin for internal I2C communication
+#define ARDUINO_SDA1_PIN            14    // SDA signal pin for internal I2C communication
+
+// exposed I2C pin mappings
+#define ARDUINO_SCL_PIN             2     // SCL signal pin for external I2C devices (A5)
+#define ARDUINO_SDA_PIN             31    // SDA signal pin for external I2C devices (A4)
+
 
 // Pullup resistor definition
 #define PIN_VDD_ENV (22) //32*0+22
 #define PIN_R_PULLUP (32) //32*1+0
+
 
 #ifdef __cplusplus
 }
