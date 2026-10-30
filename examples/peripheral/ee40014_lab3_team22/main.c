@@ -1,5 +1,7 @@
 /**
- * source code for KAIST EE40014 lab3, 2026 Fall
+ * source code for KAIST EE40014 projects, 2026 Fall
+ * lab3: clock ticking
+ * reference: $(SDK_ROOT)/examples/peripheral/timer/
  */
 
 #include "app_error.h"
@@ -11,8 +13,12 @@
 #include "nrf_log_ctrl.h"
 #include "nrf_log_default_backends.h"
 
+#include "nrf_drv_timer.h"
+
 #include "apds_9960.h"
 #include "ssd_1306.h"
+
+const nrf_drv_timer_t TIMER_OLED = NRF_DRV_TIMER_INSTANCE(0);
 
 void board_power_init(void) {
   // Sensor power & pullup resistor initialization
@@ -28,8 +34,16 @@ void board_power_init(void) {
   nrf_delay_ms(4);
 }
 
+void timer_oled_event_handler(nrf_timer_event_t event_type, void *p_context) {
+  // tick the oled clock
+}
+
 /* LAB 2: Show Me the Display */
 int main(void) {
+  uint32_t time_ms = 1000; // timer tick: 1 sec
+  uint32_t time_ticks;
+  uint32_t err_code = NRF_SUCCESS;
+
   /**********************************************/
   /* All the initialization should be done here */
   // Please read the lab document carefully!
@@ -44,10 +58,19 @@ int main(void) {
   ssd1306_init();
 
   bsp_board_init(BSP_INIT_LEDS);
+
+  // Configure TIMER_OLED; Modified from TIMER_LED in timer example
+  nrf_drv_timer_config_t timer_cfg = NRF_DRV_TIMER_DEFAULT_CONFIG;
+  err_code =
+      nrf_drv_timer_init(&TIMER_OLED, &timer_cfg, timer_oled_event_handler);
+  APP_ERROR_CHECK(err_code);
+  time_ticks = nrf_drv_timer_ms_to_ticks(&TIMER_OLED, time_ms);
+  nrf_drv_timer_extended_compare(&TIMER_OLED, NRF_TIMER_CC_CHANNEL0, time_ticks,
+                                 NRF_TIMER_SHORT_COMPARE0_CLEAR_MASK, true);
+  nrf_drv_timer_enable(&TIMER_OLED);
   /**********************************************/
 
   int gesture;
-  ret_code_t err_code;
   OLED_show_clock();
 
   while (true) {
