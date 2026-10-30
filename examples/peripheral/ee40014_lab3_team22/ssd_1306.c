@@ -221,11 +221,12 @@ void ssd1306_init(void) {
 
   ret_code_t err_code;
 
-  static const uint8_t
-      oled_init_cmd[] = {0xAE, 0xA8, 0x3F, 0xD3, 0x00, 0x40, 0xA1, 0xC8,
-                         0xDA, 0x12, 0x81, 0x7F, 0xA4, 0xA6, 0xD5, 0x80,
-                         0x8D, 0x14, 0x20, 0x00, 0xAF}; // Array for
-                                                        // initializing display
+  static const uint8_t oled_init_cmd[] = {0xAE, 0xA8, 0x3F, 0xD3, 0x00, 0x40,
+                                          0xA1, 0xC8, 0xDA, 0x12, 0x81, 0x7F,
+                                          0xA4, 0xA6, 0xD5, 0x80, 0x8D, 0x14,
+                                          0x20, 0x00, 0xAF}; // Array for
+                                                             // initializing
+                                                             // display
 
   err_code = OLED_write(oled_init_cmd, sizeof(oled_init_cmd), OLED_CTRL_CMD);
   APP_ERROR_CHECK(err_code);
@@ -304,9 +305,9 @@ ret_code_t OLED_show_logo(void) {
   return OLED_draw_bitmap(oled_logo, 0, 0, 128, 8);
 }
 
-/* Each digit/colon is its own 14x16 image, not a full-screen clock image. */
-ret_code_t OLED_show_clock(void) {
-  const char time[] = "12:34:56";
+/* Each digit/colon is its own 14x16 image, not a full-screen clock image.
+   example: char time[] = "12:34:56"; */
+ret_code_t OLED_show_clock(char *time) {
   ret_code_t err_code = OLED_clear();
   if (err_code != NRF_SUCCESS)
     return err_code;
