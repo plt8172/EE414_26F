@@ -235,6 +235,20 @@ void ssd1306_init(void) {
   APP_ERROR_CHECK(err_code);
 }
 
+/* Display ON/OFF (sleep/wake up) */
+void ssd1306_display_on(void) {
+  ret_code_t err_code;
+
+  err_code = OLED_write(0xAF, sizeof(0xAF), OLED_CTRL_CMD);
+  APP_ERROR_CHECK(err_code);
+}
+void ssd1306_display_off(void) {
+  ret_code_t err_code;
+
+  err_code = OLED_write(0xAE, sizeof(0xAE), OLED_CTRL_CMD);
+  APP_ERROR_CHECK(err_code);
+}
+
 /* Write function for OLED transaction. */
 static ret_code_t OLED_write(const uint8_t *data, uint8_t len,
                              uint8_t ctrl_type) {
