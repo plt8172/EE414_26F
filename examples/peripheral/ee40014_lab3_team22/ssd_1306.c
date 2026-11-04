@@ -3,6 +3,7 @@
  * reference: $(SDK_ROOT)/examples/peripheral/twi_master_using_nrf_twi_mngr/
  */
 
+#include <stdio.h>
 #include <string.h>
 
 #include "boards.h"
@@ -319,12 +320,21 @@ ret_code_t OLED_show_logo(void) {
   return OLED_draw_bitmap(oled_logo, 0, 0, 128, 8);
 }
 
-/* Each digit/colon is its own 14x16 image, not a full-screen clock image.
-   example: char time[] = "12:34:56"; */
-ret_code_t OLED_show_clock(char *time) {
+/* Each digit/colon is its own 14x16 image, not a full-screen clock image. */
+ret_code_t OLED_show_clock(int sec) {
   ret_code_t err_code = OLED_clear();
   if (err_code != NRF_SUCCESS)
     return err_code;
+
+  int r, h, m, s;
+  r = sec % 3600;
+
+  h = sec / 3600;
+  m = r / 60;
+  s = r % 60;
+
+  char time[9];
+  sprintf(time, "%02d:%02d:%02d", h, m, s);
 
   for (uint8_t i = 0; i < sizeof(time) - 1; i++) {
     uint8_t digit = time[i] == ':' ? 10 : (uint8_t)(time[i] - '0');
@@ -332,6 +342,7 @@ ret_code_t OLED_show_clock(char *time) {
     if (err_code != NRF_SUCCESS)
       return err_code;
   }
+
   return NRF_SUCCESS;
 }
 

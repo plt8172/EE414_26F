@@ -1,7 +1,7 @@
 /**
  * source code for KAIST EE40014 projects, 2026 Fall
  * lab3: clock ticking
- * reference: $(SDK_ROOT)/examples/peripheral/timer/
+ * reference: $(SDK_ROOT)/examples/peripheral/
  */
 
 #include "app_error.h"
@@ -20,6 +20,9 @@
 
 const nrf_drv_timer_t TIMER_OLED = NRF_DRV_TIMER_INSTANCE(0);
 
+volatile int timer_clock = 0;
+volatile bool flag_timer = false;
+
 void board_power_init(void) {
   // Sensor power & pullup resistor initialization
   nrf_gpio_pin_set(PIN_VDD_ENV);
@@ -36,9 +39,14 @@ void board_power_init(void) {
 
 void timer_oled_event_handler(nrf_timer_event_t event_type, void *p_context) {
   // tick the oled clock
+  if (timer_clock < 86399) // 24:00:00
+    timer_clock++;
+  else
+    timer_clock = 0;
+  flag_timer = true;
 }
 
-/* LAB 2: Show Me the Display */
+/* LAB 3: Clock Ticking */
 int main(void) {
   uint32_t time_ms = 1000; // timer tick: 1 sec
   uint32_t time_ticks;
@@ -71,12 +79,17 @@ int main(void) {
   /**********************************************/
 
   int gesture;
-  OLED_show_clock();
+  OLED_show_clock(timer_clock);
 
   while (true) {
     // Enable the Gesture Sensor
     enableGesture();
     handleGesture();
+
+    if (flag_timer) {
+      OLED_show_clock(timer_clock);
+      flag_timer = false;
+    }
 
     /******************************************/
     /* Control the LEDs from detected gesture */
@@ -104,7 +117,7 @@ int main(void) {
       break;
     case GESTURE_RIGHT: // white
       bsp_board_leds_on();
-      err_code = OLED_show_clock();
+      err_code = OLED_show_clock(timer_clock);
       if (err_code != NRF_SUCCESS)
         NRF_LOG_INFO("OLED_show_clock failed!");
       break;
