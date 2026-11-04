@@ -239,14 +239,16 @@ void ssd1306_init(void) {
 /* Display ON/OFF (sleep/wake up) */
 void ssd1306_display_on(void) {
   ret_code_t err_code;
+  const uint8_t command = 0xAF;
 
-  err_code = OLED_write(0xAF, sizeof(0xAF), OLED_CTRL_CMD);
+  err_code = OLED_write(&command, 1, OLED_CTRL_CMD);
   APP_ERROR_CHECK(err_code);
 }
 void ssd1306_display_off(void) {
   ret_code_t err_code;
+  const uint8_t command = 0xAE;
 
-  err_code = OLED_write(0xAE, sizeof(0xAE), OLED_CTRL_CMD);
+  err_code = OLED_write(&command, 1, OLED_CTRL_CMD);
   APP_ERROR_CHECK(err_code);
 }
 
