@@ -20,6 +20,8 @@
 
 const nrf_drv_timer_t TIMER_OLED = NRF_DRV_TIMER_INSTANCE(0);
 
+volatile int timer_sleep = 0;
+
 volatile int timer_clock = 0;
 volatile bool flag_timer = false;
 
@@ -38,6 +40,10 @@ void board_power_init(void) {
 }
 
 void timer_oled_event_handler(nrf_timer_event_t event_type, void *p_context) {
+  // count the sleep timer
+  if (timer_sleep < 10) // 5보다 큰 임의 값 (오버플로우 방지)
+    timer_sleep++;
+
   // tick the oled clock
   if (timer_clock < 86399) // 24:00:00
     timer_clock++;
@@ -59,7 +65,7 @@ int main(void) {
 
   APP_ERROR_CHECK(NRF_LOG_INIT(NULL));
   NRF_LOG_DEFAULT_BACKENDS_INIT();
-  NRF_LOG_INFO("\r\nLab2 started.");
+  NRF_LOG_INFO("\r\nLab3 started.");
   NRF_LOG_FLUSH();
 
   apds9960_init();
@@ -87,6 +93,8 @@ int main(void) {
     handleGesture();
 
     if (flag_timer) {
+      if (timer_sleep == 5)
+        ssd1306_display_off();
       OLED_show_clock(timer_clock);
       flag_timer = false;
     }
@@ -95,6 +103,13 @@ int main(void) {
     /* Control the LEDs from detected gesture */
     bsp_board_leds_off();
     gesture = readGesture();
+
+    if (gesture != GESTURE_NONE) {
+      // NRF_LOG_INFO("gesture: %d", gesture);
+      // NRF_LOG_FLUSH();
+      ssd1306_display_on();
+      timer_sleep = 0;
+    }
 
     switch (gesture) {
     case GESTURE_UP: // red
@@ -123,11 +138,6 @@ int main(void) {
       break;
     default:
       break;
-    }
-
-    if (gesture != GESTURE_NONE) {
-      NRF_LOG_INFO("gesture: %d", gesture);
-      NRF_LOG_FLUSH();
     }
     /******************************************/
   }
