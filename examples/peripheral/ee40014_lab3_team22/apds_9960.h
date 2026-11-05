@@ -8,6 +8,8 @@ enum {
   GESTURE_RIGHT = 3
 };
 
+void prox_int_clr(void);
+
 void apds9960_init(void);
 
 bool enableGesture(void);

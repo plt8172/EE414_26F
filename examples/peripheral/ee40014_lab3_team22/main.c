@@ -4,6 +4,8 @@
  * reference: $(SDK_ROOT)/examples/peripheral/
  */
 
+#define PIN_IN NRF_GPIO_PIN_MAP(0, 19)
+
 #include "app_error.h"
 #include "app_util_platform.h"
 #include "boards.h"
@@ -13,6 +15,7 @@
 #include "nrf_log_ctrl.h"
 #include "nrf_log_default_backends.h"
 
+#include "nrf_drv_gpiote.h"
 #include "nrf_drv_timer.h"
 
 #include "apds_9960.h"
@@ -21,9 +24,30 @@
 const nrf_drv_timer_t TIMER_OLED = NRF_DRV_TIMER_INSTANCE(0);
 
 volatile int timer_sleep = 0;
-
 volatile int timer_clock = 0;
+
 volatile bool flag_timer = false;
+volatile bool flag_prox = false;
+
+void in_pin_handler(nrf_drv_gpiote_pin_t pin, nrf_gpiote_polarity_t action) {
+  NRF_LOG_INFO("proximity engine working")
+  flag_prox = true;
+}
+
+static void gpio_init(void) {
+  ret_code_t err_code;
+
+  err_code = nrf_drv_gpiote_init();
+  APP_ERROR_CHECK(err_code);
+
+  nrf_drv_gpiote_in_config_t in_config = GPIOTE_CONFIG_IN_SENSE_TOGGLE(true);
+  in_config.pull = NRF_GPIO_PIN_PULLUP;
+
+  err_code = nrf_drv_gpiote_in_init(PIN_IN, &in_config, in_pin_handler);
+  APP_ERROR_CHECK(err_code);
+
+  nrf_drv_gpiote_in_event_enable(PIN_IN, true);
+}
 
 void board_power_init(void) {
   // Sensor power & pullup resistor initialization
@@ -70,8 +94,9 @@ int main(void) {
 
   apds9960_init();
   ssd1306_init();
-
   bsp_board_init(BSP_INIT_LEDS);
+
+  gpio_init();
 
   // Configure TIMER_OLED; Modified from TIMER_LED in timer example
   nrf_drv_timer_config_t timer_cfg = NRF_DRV_TIMER_DEFAULT_CONFIG;
@@ -89,8 +114,8 @@ int main(void) {
 
   while (true) {
     // Enable the Gesture Sensor
-    enableGesture();
-    handleGesture();
+    // enableGesture();
+    // handleGesture();
 
     if (flag_timer) {
       if (timer_sleep == 5)
@@ -104,11 +129,11 @@ int main(void) {
     bsp_board_leds_off();
     gesture = readGesture();
 
-    if (gesture != GESTURE_NONE) {
-      // NRF_LOG_INFO("gesture: %d", gesture);
-      // NRF_LOG_FLUSH();
-      ssd1306_display_on();
+    if (flag_prox) {
+      flag_prox = false;
       timer_sleep = 0;
+      ssd1306_display_on();
+      prox_int_clr();
     }
 
     switch (gesture) {

@@ -68,6 +68,7 @@
       <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_uart.c" />
       <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_uarte.c" />
       <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_timer.c" />
+      <file file_name="$(SDK_ROOT)/modules/nrfx/drivers/src/nrfx_gpiote.c" />
     </folder>
     <folder Name="nRF_Libraries">
       <file file_name="$(SDK_ROOT)/components/libraries/util/app_error.c" />

@@ -35,18 +35,41 @@
 
 /**
  * GCONFIG4 register configuration
- * GIEN: 0xAB<1>
  * GMODE: 0xAB<0>
  */
 #define APDS_REG_GCONFIG4 0xABU
-#define GCONFIG4_INIT 0x03U
+#define GCONFIG4_INIT 0x01U
 
 /**
  * ENABLE register configuration
  * PON: 0x80<0>
+ * PEN: 0x80<2> (proximity enable)
+ * PIEN: 0x80<5> (proximity interrupt enable)
+ * 0010 0101 = 0x25
  */
 #define APDS_REG_ENABLE 0x80U
-#define ENABLE_PON 0x01U
+#define ENABLE_INIT 0x25U
+
+/**
+ * proximity interrupt clear
+ * PICLEAR: 0xE5
+ */
+#define APDS_REG_PICLEAR 0xE5
+
+/**
+ * PERS register configuration
+ * PPERS: 0x8C<7:4>
+ */
+#define APDS_REG_PERS 0x8C
+#define PERS_INIT 0x10
+
+/**
+ * proximity interrupt threshold values
+ * PIHT: 0x8B
+ * PILT: 0x89
+ */
+#define APDS_REG_PIHT 0x8B
+#define APDS_REG_PILT 0x89
 
 /* other registers */
 #define APDS_REG_GSTATUS 0xAFU
@@ -97,6 +120,15 @@ static void twi_init(void) {
                NRF_GPIO_PIN_H0D1, NRF_GPIO_PIN_NOSENSE);
 }
 
+void prox_int_clr(void) {
+  ret_code_t err_code;
+
+  uint8_t reg[1] = {APDS_REG_PICLEAR};
+  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, 1, false);
+  APP_ERROR_CHECK(err_code);
+  nrf_delay_ms(10);
+}
+
 /**
  * Function for initializing APDS-9960 registers,
  * including Gesture Pulse Count and Length Register
@@ -114,11 +146,16 @@ void apds9960_init(void) {
   nrf_delay_ms(10);
 
   /* Step 2: gesture interrupt enable & gesture mode */
+  /*
   reg[0] = APDS_REG_GCONFIG4;
   reg[1] = GCONFIG4_INIT;
   err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
   APP_ERROR_CHECK(err_code);
   nrf_delay_ms(10);
+  */
+  // gien과 gesture mode는 일단 비활성화
+  // 1. gesture 는 interrupt 핀을 쓰지 않으므로 굳이 필요없음
+  // 2. gesture mode를 켜면 gesture 만 작동함
 
   /* Step 3: gesture wait time config */
   reg[0] = APDS_REG_GCONFIG2;
@@ -127,9 +164,30 @@ void apds9960_init(void) {
   APP_ERROR_CHECK(err_code);
   nrf_delay_ms(10);
 
-  /* Step 4: sensor power on */
+  /* Step 4: proximity configuration & interrup clear */
+  reg[0] = APDS_REG_PILT;
+  reg[1] = 0;
+  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
+  APP_ERROR_CHECK(err_code);
+  nrf_delay_ms(10);
+
+  reg[0] = APDS_REG_PIHT;
+  reg[1] = 50;
+  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
+  APP_ERROR_CHECK(err_code);
+  nrf_delay_ms(10);
+
+  reg[0] = APDS_REG_PERS;
+  reg[1] = PERS_INIT;
+  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
+  APP_ERROR_CHECK(err_code);
+  nrf_delay_ms(10);
+
+  prox_int_clr();
+
+  /* Step 5: sensor power on & proximity enable */
   reg[0] = APDS_REG_ENABLE;
-  reg[1] = ENABLE_PON;
+  reg[1] = ENABLE_INIT;
   err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
   APP_ERROR_CHECK(err_code);
   nrf_delay_ms(10);
