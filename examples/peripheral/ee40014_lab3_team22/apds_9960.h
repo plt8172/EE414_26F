@@ -15,3 +15,5 @@ void apds9960_init(void);
 bool enableGesture(void);
 int readGesture(void);
 int handleGesture(void);
+bool apds_switch_to_gesture(void);
+bool apds_switch_to_prox(void);

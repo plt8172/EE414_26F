@@ -49,6 +49,7 @@
  */
 #define APDS_REG_ENABLE 0x80U
 #define ENABLE_INIT 0x25U
+#define ENABLE_GESTURE 0x45U     
 
 /**
  * proximity interrupt clear
@@ -393,4 +394,30 @@ int handleGesture(void) {
   }
 
   return 0;
+}
+
+bool apds_switch_to_gesture(void) {
+  if (!setENABLE(ENABLE_GESTURE)) return false;
+  _gestureEnabled = true;
+  _gestureIn = true;
+  _gestureDirectionX = 0;
+  _gestureDirectionY = 0;
+  _gestureDirInX = 0;
+  _gestureDirInY = 0;
+  _detectedGesture = GESTURE_NONE;
+  return true;
+}
+
+bool apds_switch_to_prox(void) {
+  _gestureIn = false;
+  _gestureDirectionX = 0;
+  _gestureDirectionY = 0;
+  _gestureDirInX = 0;
+  _gestureDirInY = 0;
+  prox_int_clr();
+  if (!setENABLE(ENABLE_INIT)) {
+    return false;
+  }
+  _gestureEnabled = false;
+  return true;
 }

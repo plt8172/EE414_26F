@@ -26,8 +26,13 @@ const nrf_drv_timer_t TIMER_OLED = NRF_DRV_TIMER_INSTANCE(0);
 volatile int timer_sleep = 0;
 volatile int timer_clock = 0;
 
+volatile bool gesture_mode = false;
+volatile int timer_gesture = 0;
+
 volatile bool flag_timer = false;
 volatile bool flag_prox = false;
+
+bool show_clock = true;
 
 void in_pin_handler(nrf_drv_gpiote_pin_t pin, nrf_gpiote_polarity_t action) {
   NRF_LOG_INFO("proximity engine working")
@@ -40,7 +45,7 @@ static void gpio_init(void) {
   err_code = nrf_drv_gpiote_init();
   APP_ERROR_CHECK(err_code);
 
-  nrf_drv_gpiote_in_config_t in_config = GPIOTE_CONFIG_IN_SENSE_TOGGLE(true);
+  nrf_drv_gpiote_in_config_t in_config = GPIOTE_CONFIG_IN_SENSE_HITOLO(true);
   in_config.pull = NRF_GPIO_PIN_PULLUP;
 
   err_code = nrf_drv_gpiote_in_init(PIN_IN, &in_config, in_pin_handler);
@@ -74,6 +79,11 @@ void timer_oled_event_handler(nrf_timer_event_t event_type, void *p_context) {
   else
     timer_clock = 0;
   flag_timer = true;
+
+  if (gesture_mode) {
+    if (timer_gesture < 10)
+      timer_gesture++;
+  }
 }
 
 /* LAB 3: Clock Ticking */
@@ -113,56 +123,77 @@ int main(void) {
   OLED_show_clock(timer_clock);
 
   while (true) {
-    // Enable the Gesture Sensor
-    // enableGesture();
-    // handleGesture();
-
     if (flag_timer) {
       if (timer_sleep == 5)
         ssd1306_display_off();
-      OLED_show_clock(timer_clock);
+      if (show_clock)
+        OLED_show_clock(timer_clock);
       flag_timer = false;
     }
 
     /******************************************/
-    /* Control the LEDs from detected gesture */
-    bsp_board_leds_off();
-    gesture = readGesture();
 
     if (flag_prox) {
       flag_prox = false;
       timer_sleep = 0;
       ssd1306_display_on();
-      prox_int_clr();
+      bool success = apds_switch_to_gesture();
+      if (!success) {
+        NRF_LOG_INFO("Switching to gesture mode failed!");
+      }
+      else {
+        gesture_mode = true;
+        timer_gesture = 0;
+      }
     }
 
-    switch (gesture) {
-    case GESTURE_UP: // red
-      bsp_board_led_on(LED_R_IDX);
-      err_code = OLED_set_inverted(true);
-      if (err_code != NRF_SUCCESS)
-        NRF_LOG_INFO("OLED_set_inverted failed!");
-      break;
-    case GESTURE_DOWN: // blue
-      bsp_board_led_on(LED_B_IDX);
-      err_code = OLED_set_inverted(false);
-      if (err_code != NRF_SUCCESS)
-        NRF_LOG_INFO("OLED_set_inverted failed!");
-      break;
-    case GESTURE_LEFT: // green
-      bsp_board_led_on(LED_G_IDX);
-      err_code = OLED_show_logo();
-      if (err_code != NRF_SUCCESS)
-        NRF_LOG_INFO("OLED_show_logo failed!");
-      break;
-    case GESTURE_RIGHT: // white
-      bsp_board_leds_on();
-      err_code = OLED_show_clock(timer_clock);
-      if (err_code != NRF_SUCCESS)
-        NRF_LOG_INFO("OLED_show_clock failed!");
-      break;
-    default:
-      break;
+    /* Control the LEDs from detected gesture */
+    bsp_board_leds_off();
+
+    if (gesture_mode) {
+      handleGesture();
+      gesture = readGesture();
+      switch (gesture) {
+        case GESTURE_UP: // red
+          bsp_board_led_on(LED_R_IDX);
+          err_code = OLED_set_inverted(true);
+          if (err_code != NRF_SUCCESS)
+            NRF_LOG_INFO("OLED_set_inverted failed!");
+          break;
+        case GESTURE_DOWN: // blue
+          bsp_board_led_on(LED_B_IDX);
+          err_code = OLED_set_inverted(false);
+          if (err_code != NRF_SUCCESS)
+            NRF_LOG_INFO("OLED_set_inverted failed!");
+          break;
+        case GESTURE_LEFT: // green
+          bsp_board_led_on(LED_G_IDX);
+          err_code = OLED_show_logo();
+          if (err_code != NRF_SUCCESS)
+            NRF_LOG_INFO("OLED_show_logo failed!");
+          show_clock = false;
+          break;
+        case GESTURE_RIGHT: // white
+          bsp_board_leds_on();
+          err_code = OLED_show_clock(timer_clock);
+          if (err_code != NRF_SUCCESS)
+            NRF_LOG_INFO("OLED_show_clock failed!");
+          show_clock = true;
+          break;
+        default:
+          break;
+        }
+      if (gesture != GESTURE_NONE) {
+        timer_sleep = 0;
+        timer_gesture = 0;
+      }
+      if (timer_gesture > 3) // Arbitrary value; Smaller than screen timeout
+      {
+        if (!apds_switch_to_prox()) {
+          NRF_LOG_INFO("Switching to proximity mode failed!");
+        }
+        else gesture_mode = false;
+      }
     }
     /******************************************/
   }
