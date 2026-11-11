@@ -140,8 +140,7 @@ int main(void) {
       bool success = apds_switch_to_gesture();
       if (!success) {
         NRF_LOG_INFO("Switching to gesture mode failed!");
-      }
-      else {
+      } else {
         gesture_mode = true;
         timer_gesture = 0;
       }
@@ -154,35 +153,37 @@ int main(void) {
       handleGesture();
       gesture = readGesture();
       switch (gesture) {
-        case GESTURE_UP: // red
-          bsp_board_led_on(LED_R_IDX);
-          err_code = OLED_set_inverted(true);
-          if (err_code != NRF_SUCCESS)
-            NRF_LOG_INFO("OLED_set_inverted failed!");
-          break;
-        case GESTURE_DOWN: // blue
-          bsp_board_led_on(LED_B_IDX);
-          err_code = OLED_set_inverted(false);
-          if (err_code != NRF_SUCCESS)
-            NRF_LOG_INFO("OLED_set_inverted failed!");
-          break;
-        case GESTURE_LEFT: // green
-          bsp_board_led_on(LED_G_IDX);
-          err_code = OLED_show_logo();
-          if (err_code != NRF_SUCCESS)
-            NRF_LOG_INFO("OLED_show_logo failed!");
-          show_clock = false;
-          break;
-        case GESTURE_RIGHT: // white
-          bsp_board_leds_on();
-          err_code = OLED_show_clock(timer_clock);
-          if (err_code != NRF_SUCCESS)
-            NRF_LOG_INFO("OLED_show_clock failed!");
-          show_clock = true;
-          break;
-        default:
-          break;
-        }
+      case GESTURE_UP: // red
+        bsp_board_led_on(LED_R_IDX);
+        err_code = OLED_set_inverted(true);
+        nrf_delay_ms(50);
+        if (err_code != NRF_SUCCESS)
+          NRF_LOG_INFO("OLED_set_inverted failed!");
+        break;
+      case GESTURE_DOWN: // blue
+        bsp_board_led_on(LED_B_IDX);
+        err_code = OLED_set_inverted(false);
+        nrf_delay_ms(50);
+        if (err_code != NRF_SUCCESS)
+          NRF_LOG_INFO("OLED_set_inverted failed!");
+        break;
+      case GESTURE_LEFT: // green
+        bsp_board_led_on(LED_G_IDX);
+        err_code = OLED_show_logo();
+        if (err_code != NRF_SUCCESS)
+          NRF_LOG_INFO("OLED_show_logo failed!");
+        show_clock = false;
+        break;
+      case GESTURE_RIGHT: // white
+        bsp_board_leds_on();
+        err_code = OLED_show_clock(timer_clock);
+        if (err_code != NRF_SUCCESS)
+          NRF_LOG_INFO("OLED_show_clock failed!");
+        show_clock = true;
+        break;
+      default:
+        break;
+      }
       if (gesture != GESTURE_NONE) {
         timer_sleep = 0;
         timer_gesture = 0;
@@ -191,8 +192,8 @@ int main(void) {
       {
         if (!apds_switch_to_prox()) {
           NRF_LOG_INFO("Switching to proximity mode failed!");
-        }
-        else gesture_mode = false;
+        } else
+          gesture_mode = false;
       }
     }
     /******************************************/
