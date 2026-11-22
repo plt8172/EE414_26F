@@ -20,6 +20,8 @@
 #include "apds_9960.h"
 #include "ssd_1306.h"
 
+#include "kws.h"
+
 #define TICK_INTERVAL_MS 1000 // Tick timer period: 1 sec
 #define POWER_UP_DELAY_MS 4   // Wait for sensor supply voltage to rise
 #define LED_BLINK_MS 50       // LED on-time after UP/DOWN gestures
@@ -28,8 +30,6 @@
 #define SCREEN_TIMEOUT_SEC 5  // Turn the OLED off after this idle time
 #define GESTURE_TIMEOUT_SEC 3 // Return to proximity mode after this idle time
 #define IDLE_COUNT_MAX 10     // Saturation value of idle counters (no overflow)
-
-#define KWS_HOP_SIZE 320
 
 STATIC_ASSERT(GESTURE_TIMEOUT_SEC < SCREEN_TIMEOUT_SEC,
               "Gesture timeout must be shorter than screen timeout");
@@ -49,7 +49,7 @@ static volatile bool prox_pending = false;
 
 static bool is_clock_shown = true;
 
-static int16_t pdm_buf[2][KWS_HOP_SIZE];
+static int16_t pdm_buf[2][KWS_HOP];
 static uint8_t next = 0;
 static int16_t *volatile ready_buf = NULL;
 
@@ -65,7 +65,7 @@ static void pdm_handler(nrfx_pdm_evt_t const *const p_evt) {
   }
 
   if (p_evt->buffer_requested) { // 2) next buffer
-    nrfx_pdm_buffer_set(pdm_buf[next], KWS_HOP_SIZE);
+    nrfx_pdm_buffer_set(pdm_buf[next], KWS_HOP);
     next ^= 1; // 0 <-> 1
   }
 }
@@ -180,7 +180,9 @@ int main(void) {
 
   int_pin_init();
   tick_timer_init();
+
   pdm_init();
+  kws_init();
   /**********************************************/
 
   log_if_failed(oled_show_clock(clock_sec), "oled_show_clock");
