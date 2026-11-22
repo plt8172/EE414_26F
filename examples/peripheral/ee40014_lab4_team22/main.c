@@ -18,8 +18,9 @@
 #include "nrfx_pdm.h"
 
 #include "apds_9960.h"
-#include "kws.h"
 #include "ssd_1306.h"
+
+#include "kws.h"
 
 /******************************************************************************/
 /********************************* Constants **********************************/
@@ -63,14 +64,6 @@ static int16_t pdm_buf[2][KWS_HOP];
 static uint8_t pdm_next = 0;
 static int16_t *volatile pdm_ready_buf = NULL;
 static int pdm_released_count = 0;
-
-/******************************************************************************/
-/********************************** Helpers ***********************************/
-static void log_if_failed(ret_code_t err_code, const char *func_name) {
-  if (err_code != NRF_SUCCESS) {
-    NRF_LOG_INFO("%s failed!", func_name);
-  }
-}
 
 /******************************************************************************/
 /***************************** Interrupt handlers *****************************/
@@ -270,17 +263,25 @@ static void gesture_led_feedback(int gesture) {
 static void clock_handle_gesture(int gesture) {
   switch (gesture) {
   case GESTURE_UP:
-    log_if_failed(oled_set_inverted(true), "oled_set_inverted");
+    if (oled_set_inverted(true) != NRF_SUCCESS) {
+      NRF_LOG_INFO("oled_set_inverted failed!");
+    }
     break;
   case GESTURE_DOWN:
-    log_if_failed(oled_set_inverted(false), "oled_set_inverted");
+    if (oled_set_inverted(false) != NRF_SUCCESS) {
+      NRF_LOG_INFO("oled_set_inverted failed!");
+    }
     break;
   case GESTURE_LEFT:
-    log_if_failed(oled_show_logo(), "oled_show_logo");
+    if (oled_show_logo() != NRF_SUCCESS) {
+      NRF_LOG_INFO("oled_show_logo failed!");
+    }
     is_clock_shown = false;
     break;
   case GESTURE_RIGHT:
-    log_if_failed(oled_show_clock(clock_sec), "oled_show_clock");
+    if (oled_show_clock(clock_sec) != NRF_SUCCESS) {
+      NRF_LOG_INFO("oled_show_clock failed!");
+    }
     is_clock_shown = true;
     break;
   default:
@@ -305,7 +306,9 @@ static void gallery_handle_gesture(int gesture) {
   }
 
   if (gesture != GESTURE_NONE) {
-    log_if_failed(oled_show_cat(cat_num), "oled_show_cat");
+    if (oled_show_cat(cat_num) != NRF_SUCCESS) {
+      NRF_LOG_INFO("oled_show_cat failed!");
+    }
   }
 }
 
@@ -326,6 +329,8 @@ static void audio_process(void) {
 
 /**
  * 1-sec tick: screen timeout and clock redraw.
+ * The clock is not redrawn while the screen is off; prox_process() redraws
+ * it when the screen wakes up.
  */
 static void tick_process(void) {
   if (!tick_pending) {
@@ -336,8 +341,10 @@ static void tick_process(void) {
     screen_mode = SCREEN_MODE_CLOCK;
     is_clock_shown = true;
   }
-  if (is_clock_shown) {
-    log_if_failed(oled_show_clock(clock_sec), "oled_show_clock");
+  if (is_clock_shown && oled_is_display_on()) {
+    if (oled_show_clock(clock_sec) != NRF_SUCCESS) {
+      NRF_LOG_INFO("oled_show_clock failed!");
+    }
   }
   tick_pending = false;
 }
@@ -351,7 +358,16 @@ static void prox_process(void) {
   }
   prox_pending = false;
   idle_sec = 0;
-  oled_display_on();
+  if (!oled_is_display_on()) {
+    // waking up from the screen timeout: draw the current time first
+    // (GDDRAM still holds the old content), then turn the panel on
+    if (is_clock_shown) {
+      if (oled_show_clock(clock_sec) != NRF_SUCCESS) {
+        NRF_LOG_INFO("oled_show_clock failed!");
+      }
+    }
+    oled_display_on();
+  }
   if (!apds_switch_to_gesture()) {
     NRF_LOG_INFO("Switching to gesture mode failed!");
   } else {
@@ -409,7 +425,9 @@ int main(void) {
   pdm_init();
   /**********************************************/
 
-  log_if_failed(oled_show_clock(clock_sec), "oled_show_clock");
+  if (oled_show_clock(clock_sec) != NRF_SUCCESS) {
+    NRF_LOG_INFO("oled_show_clock failed!");
+  }
 
   while (true) {
     audio_process();

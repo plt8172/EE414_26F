@@ -3,6 +3,7 @@
 void oled_init(void);
 void oled_display_on(void);
 void oled_display_off(void);
+bool oled_is_display_on(void);
 
 #define OLED_CAT_COUNT 4 // Number of images in the cat gallery
 

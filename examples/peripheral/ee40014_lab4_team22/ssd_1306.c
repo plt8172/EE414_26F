@@ -30,6 +30,17 @@
 NRF_TWI_MNGR_DEF(m_oled, MAX_PENDING_TRANSACTIONS,
                  TWI_INSTANCE_ID); // Macro definition for OLED twi manager.
 
+/* Display panel state (0xAF on / 0xAE off). */
+static bool m_display_on = false;
+
+/**
+ * Clock characters currently in GDDRAM ("HH:MM:SS", no terminator).
+ * Valid only while the clock is the last full-screen content drawn, so that
+ * oled_show_clock() can redraw just the characters that changed.
+ */
+static char m_clock_shown[8];
+static bool m_clock_valid = false;
+
 static void oled_twi_init(void);
 static ret_code_t oled_write(const uint8_t *data, uint8_t len,
                              uint8_t ctrl_type);
@@ -577,6 +588,7 @@ void oled_init(void) {
 
   err_code = oled_write(oled_init_cmd, sizeof(oled_init_cmd), OLED_CTRL_CMD);
   APP_ERROR_CHECK(err_code);
+  m_display_on = true; // init sequence ends with 0xAF
 
   err_code = oled_clear();
   APP_ERROR_CHECK(err_code);
@@ -589,6 +601,7 @@ void oled_display_on(void) {
 
   err_code = oled_write(&command, 1, OLED_CTRL_CMD);
   APP_ERROR_CHECK(err_code);
+  m_display_on = true;
 }
 void oled_display_off(void) {
   ret_code_t err_code;
@@ -596,7 +609,11 @@ void oled_display_off(void) {
 
   err_code = oled_write(&command, 1, OLED_CTRL_CMD);
   APP_ERROR_CHECK(err_code);
+  m_display_on = false;
 }
+
+/* The panel keeps GDDRAM and accepts writes even while it is off. */
+bool oled_is_display_on(void) { return m_display_on; }
 
 /* Write function for OLED transaction. */
 static ret_code_t oled_write(const uint8_t *data, uint8_t len,
@@ -618,6 +635,8 @@ static ret_code_t oled_write(const uint8_t *data, uint8_t len,
 /* Clearing OLED display with zero. */
 static ret_code_t oled_clear(void) {
   ret_code_t err_code;
+
+  m_clock_valid = false; // the clock is no longer on the screen
 
   const uint8_t addr_cmd[] = {0x21, 0x00, 0x7F, 0x22,
                               0x00, 0x07}; // Designating the range of clearing
@@ -670,18 +689,28 @@ static ret_code_t oled_draw_bitmap(const uint8_t *data, uint8_t x, uint8_t page,
 }
 
 ret_code_t oled_show_logo(void) {
+  m_clock_valid = false; // full-screen image overwrites the clock
   return oled_draw_bitmap(oled_logo, 0, 0, 128, 8);
 }
 
 ret_code_t oled_show_cat(int i) {
+  m_clock_valid = false; // full-screen image overwrites the clock
   return oled_draw_bitmap(oled_cats[i], 0, 0, 128, 8);
 }
 
-/* Each digit/colon is its own 14x16 image, not a full-screen clock image. */
+/**
+ * Each digit/colon is its own 14x16 image, not a full-screen clock image.
+ * The screen is cleared only when the clock is not already shown; otherwise
+ * only the characters that changed since the last call are redrawn.
+ */
 ret_code_t oled_show_clock(int sec) {
-  ret_code_t err_code = oled_clear();
-  if (err_code != NRF_SUCCESS) {
-    return err_code;
+  ret_code_t err_code;
+
+  if (!m_clock_valid) {
+    err_code = oled_clear(); // remove the logo/cat left on the screen
+    if (err_code != NRF_SUCCESS) {
+      return err_code;
+    }
   }
 
   int r, h, m, s;
@@ -695,12 +724,18 @@ ret_code_t oled_show_clock(int sec) {
   sprintf(time, "%02d:%02d:%02d", h, m, s);
 
   for (uint8_t i = 0; i < sizeof(time) - 1; i++) {
+    if (m_clock_valid && m_clock_shown[i] == time[i]) {
+      continue; // unchanged character
+    }
     uint8_t digit = time[i] == ':' ? 10 : (uint8_t)(time[i] - '0');
     err_code = oled_draw_bitmap(oled_digits[digit], 8 + i * 14, 3, 14, 2);
     if (err_code != NRF_SUCCESS) {
+      m_clock_valid = false; // screen content unknown: full redraw next time
       return err_code;
     }
+    m_clock_shown[i] = time[i];
   }
+  m_clock_valid = true;
 
   return NRF_SUCCESS;
 }
