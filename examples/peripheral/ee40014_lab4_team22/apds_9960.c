@@ -7,6 +7,7 @@
 #include "boards.h"
 
 #include "app_error.h"
+#include "app_util.h"
 #include "app_util_platform.h"
 
 #include "nrf_delay.h"
@@ -34,13 +35,6 @@
 #define GCONFIG2_INIT 0x02U
 
 /**
- * GCONFIG4 register configuration
- * GMODE: 0xAB<0>
- */
-#define APDS_REG_GCONFIG4 0xABU
-#define GCONFIG4_INIT 0x01U
-
-/**
  * ENABLE register configuration
  * PON: 0x80<0>
  * PEN: 0x80<2> (proximity enable)
@@ -49,7 +43,7 @@
  */
 #define APDS_REG_ENABLE 0x80U
 #define ENABLE_INIT 0x25U
-#define ENABLE_GESTURE 0x45U     
+#define ENABLE_GESTURE 0x45U
 
 /**
  * proximity interrupt clear
@@ -71,11 +65,16 @@
  */
 #define APDS_REG_PIHT 0x8B
 #define APDS_REG_PILT 0x89
+#define PIHT_INIT 50
+#define PILT_INIT 0
 
 /* other registers */
 #define APDS_REG_GSTATUS 0xAFU
 #define APDS_REG_GFLVL 0xAEU
 #define APDS_REG_GFIFO 0xFCU // Gesture FIFO Data: 0xFC - 0xFF (U, D, L, R)
+
+/* Delay after each TWI transfer */
+#define APDS_TWI_DELAY_MS 10
 
 /* TWI instance for APDS ID & definition. */
 #define TWI_INSTANCE_ID 0
@@ -121,175 +120,117 @@ static void twi_init(void) {
                NRF_GPIO_PIN_H0D1, NRF_GPIO_PIN_NOSENSE);
 }
 
-void prox_int_clr(void) {
-  ret_code_t err_code;
+/******************************************************************************/
+/************************* Register access helpers ****************************/
+/**
+ * Write one byte to a register: [reg, value].
+ */
+static ret_code_t apds_write_reg(uint8_t reg, uint8_t value) {
+  uint8_t buf[2] = {reg, value};
 
-  uint8_t reg[1] = {APDS_REG_PICLEAR};
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, 1, false);
-  APP_ERROR_CHECK(err_code);
-  nrf_delay_ms(10);
+  ret_code_t err_code =
+      nrf_drv_twi_tx(&m_twi, APDS_ADDR, buf, sizeof(buf), false);
+  if (err_code != NRF_SUCCESS) {
+    return err_code;
+  }
+  nrf_delay_ms(APDS_TWI_DELAY_MS);
+
+  return NRF_SUCCESS;
 }
+
+/**
+ * Write only the register address, without data.
+ * Used for special function registers such as PICLEAR.
+ */
+static ret_code_t apds_write_addr(uint8_t reg) {
+  ret_code_t err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
+  if (err_code != NRF_SUCCESS) {
+    return err_code;
+  }
+  nrf_delay_ms(APDS_TWI_DELAY_MS);
+
+  return NRF_SUCCESS;
+}
+
+/**
+ * Read len bytes starting from a register.
+ */
+static ret_code_t apds_read_reg(uint8_t reg, uint8_t *buf, uint8_t len) {
+  ret_code_t err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
+  if (err_code != NRF_SUCCESS) {
+    return err_code;
+  }
+  nrf_delay_ms(APDS_TWI_DELAY_MS);
+
+  err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, buf, len);
+  if (err_code != NRF_SUCCESS) {
+    return err_code;
+  }
+  nrf_delay_ms(APDS_TWI_DELAY_MS);
+
+  return NRF_SUCCESS;
+}
+/************************* Register access helpers ****************************/
+/******************************************************************************/
+
+void apds_prox_int_clear(void) {
+  APP_ERROR_CHECK(apds_write_addr(APDS_REG_PICLEAR));
+}
+
+/**
+ * Initial register configuration, written in order by apds_init().
+ */
+typedef struct {
+  uint8_t reg;
+  uint8_t value;
+} apds_reg_cfg_t;
+
+static const apds_reg_cfg_t apds_init_cfg[] = {
+    {APDS_REG_GPULSE, GPULSE_INIT},     // Step 1: pulse count and length
+    {APDS_REG_GCONFIG2, GCONFIG2_INIT}, // Step 2: gesture wait time
+    {APDS_REG_PILT, PILT_INIT},         // Step 3: proximity configuration
+    {APDS_REG_PIHT, PIHT_INIT},         {APDS_REG_PERS, PERS_INIT},
+};
 
 /**
  * Function for initializing APDS-9960 registers,
  * including Gesture Pulse Count and Length Register
  * and Gesture Configuration Four Register (0xAB)
  */
-void apds9960_init(void) {
+void apds_init(void) {
   twi_init();
 
-  ret_code_t err_code;
+  for (size_t i = 0; i < ARRAY_SIZE(apds_init_cfg); i++) {
+    APP_ERROR_CHECK(
+        apds_write_reg(apds_init_cfg[i].reg, apds_init_cfg[i].value));
+  }
 
-  /* Step 1: setting pulse count and length */
-  uint8_t reg[2] = {APDS_REG_GPULSE, GPULSE_INIT};
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
-  APP_ERROR_CHECK(err_code);
-  nrf_delay_ms(10);
+  /* Step 3 (cont.): proximity interrupt clear */
+  apds_prox_int_clear();
 
-  /* Step 2: gesture interrupt enable & gesture mode */
-  /*
-  reg[0] = APDS_REG_GCONFIG4;
-  reg[1] = GCONFIG4_INIT;
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
-  APP_ERROR_CHECK(err_code);
-  nrf_delay_ms(10);
-  */
-  // gien과 gesture mode는 일단 비활성화
-  // 1. gesture 는 interrupt 핀을 쓰지 않으므로 굳이 필요없음
-  // 2. gesture mode를 켜면 gesture 만 작동함
-
-  /* Step 3: gesture wait time config */
-  reg[0] = APDS_REG_GCONFIG2;
-  reg[1] = GCONFIG2_INIT;
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
-  APP_ERROR_CHECK(err_code);
-  nrf_delay_ms(10);
-
-  /* Step 4: proximity configuration & interrup clear */
-  reg[0] = APDS_REG_PILT;
-  reg[1] = 0;
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
-  APP_ERROR_CHECK(err_code);
-  nrf_delay_ms(10);
-
-  reg[0] = APDS_REG_PIHT;
-  reg[1] = 50;
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
-  APP_ERROR_CHECK(err_code);
-  nrf_delay_ms(10);
-
-  reg[0] = APDS_REG_PERS;
-  reg[1] = PERS_INIT;
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
-  APP_ERROR_CHECK(err_code);
-  nrf_delay_ms(10);
-
-  prox_int_clr();
-
-  /* Step 5: sensor power on & proximity enable */
-  reg[0] = APDS_REG_ENABLE;
-  reg[1] = ENABLE_INIT;
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
-  APP_ERROR_CHECK(err_code);
-  nrf_delay_ms(10);
+  /* Step 4: sensor power on & proximity enable */
+  APP_ERROR_CHECK(apds_write_reg(APDS_REG_ENABLE, ENABLE_INIT));
 }
 
 /******************************************************************************/
 /******************** Helper functions for gesture sensing ********************/
-static bool getGSTATUS(uint8_t *r) {
-  ret_code_t err_code;
-  uint8_t reg = APDS_REG_GSTATUS;
-
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
-  if (err_code != NRF_SUCCESS)
-    return false;
-  nrf_delay_ms(10);
-
-  err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, r, 1);
-  if (err_code != NRF_SUCCESS)
-    return false;
-  nrf_delay_ms(10);
-
-  return true;
-}
-
-static bool getGFLVL(uint8_t *r) {
-  ret_code_t err_code;
-  uint8_t reg = APDS_REG_GFLVL;
-
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
-  if (err_code != NRF_SUCCESS)
-    return false;
-  nrf_delay_ms(10);
-
-  err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, r, 1);
-  if (err_code != NRF_SUCCESS)
-    return false;
-  nrf_delay_ms(10);
-
-  return true;
-}
-
-static bool getENABLE(uint8_t *r) {
-  ret_code_t err_code;
-  uint8_t reg = APDS_REG_ENABLE;
-
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
-  if (err_code != NRF_SUCCESS)
-    return false;
-  nrf_delay_ms(10);
-
-  err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, r, 1);
-  if (err_code != NRF_SUCCESS)
-    return false;
-  nrf_delay_ms(10);
-
-  return true;
-}
-
-static bool setENABLE(uint8_t r) {
-  ret_code_t err_code;
-  uint8_t reg[2] = {APDS_REG_ENABLE, r};
-
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, reg, sizeof(reg), false);
-  if (err_code != NRF_SUCCESS)
-    return false;
-  nrf_delay_ms(10);
-
-  return true;
-}
-
-static bool readGFIFO(uint8_t *buf, uint8_t len) {
-  ret_code_t err_code;
-  uint8_t reg = APDS_REG_GFIFO;
-
-  err_code = nrf_drv_twi_tx(&m_twi, APDS_ADDR, &reg, 1, false);
-  if (err_code != NRF_SUCCESS)
-    return false;
-  nrf_delay_ms(10);
-
-  err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, buf, len);
-  if (err_code != NRF_SUCCESS)
-    return false;
-  nrf_delay_ms(10);
-
-  return true;
-}
-
 static int gestureFIFOAvailable(void) {
   uint8_t r;
   nrf_delay_ms(5);
 
-  if (!getGSTATUS(&r))
+  if (apds_read_reg(APDS_REG_GSTATUS, &r, 1) != NRF_SUCCESS) {
     return -1;
+  }
   nrf_delay_ms(5);
 
-  if ((r & 0x01U) == 0)
+  if ((r & 0x01U) == 0) {
     return -2; // GVALID(Gesture FIFO Data): GSTATUS<0>.
+  }
   nrf_delay_ms(5);
 
-  if (!getGFLVL(&r))
+  if (apds_read_reg(APDS_REG_GFLVL, &r, 1) != NRF_SUCCESS) {
     return -3;
+  }
   nrf_delay_ms(5);
 
   return r;
@@ -297,53 +238,26 @@ static int gestureFIFOAvailable(void) {
 /******************** Helper functions for gesture sensing ********************/
 /******************************************************************************/
 
-bool enableGesture(void) {
-  if (_gestureEnabled)
-    return true;
-
-  uint8_t r;
-  nrf_delay_ms(10);
-
-  if (!getENABLE(&r))
-    return false;
-  nrf_delay_ms(10);
-
-  if ((r & 0x40) != 0) { // gesture enable: 0x80<6>
-    _gestureEnabled = true;
-    return true;
-  }
-  nrf_delay_ms(10);
-
-  r |= 0x40; // gesture enable: 0x80<6>
-  nrf_delay_ms(10);
-
-  bool res = setENABLE(r);
-  nrf_delay_ms(10);
-
-  _gestureEnabled = res;
-  nrf_delay_ms(10);
-
-  return res;
-}
-
-int readGesture(void) {
+int apds_read_gesture(void) {
   int gesture = _detectedGesture;
   _detectedGesture = GESTURE_NONE;
   return gesture;
 }
 
-int handleGesture(void) {
+void apds_handle_gesture(void) {
   // You may change the threshold for better use of gesture sensing
   const int gestureThreshold = 30;
   nrf_delay_ms(10);
 
   int available = gestureFIFOAvailable();
-  if (available <= 0 || available > 32)
-    return 0;
+  if (available <= 0 || available > 32) {
+    return;
+  }
 
   uint8_t fifo_data[32 * 4]; // 4 bytes * 4 registers (u, d, l, r)
-  if (!readGFIFO(fifo_data, available * 4))
-    return 0;
+  if (apds_read_reg(APDS_REG_GFIFO, fifo_data, available * 4) != NRF_SUCCESS) {
+    return;
+  }
   nrf_delay_ms(10);
 
   for (int i = 0; i + 3 < available * 4; i += 4) {
@@ -392,12 +306,12 @@ int handleGesture(void) {
       _gestureDirInY = _gestureDirectionY;
     }
   }
-
-  return 0;
 }
 
 bool apds_switch_to_gesture(void) {
-  if (!setENABLE(ENABLE_GESTURE)) return false;
+  if (apds_write_reg(APDS_REG_ENABLE, ENABLE_GESTURE) != NRF_SUCCESS) {
+    return false;
+  }
   _gestureEnabled = true;
   _gestureIn = true;
   _gestureDirectionX = 0;
@@ -414,8 +328,8 @@ bool apds_switch_to_prox(void) {
   _gestureDirectionY = 0;
   _gestureDirInX = 0;
   _gestureDirInY = 0;
-  prox_int_clr();
-  if (!setENABLE(ENABLE_INIT)) {
+  apds_prox_int_clear();
+  if (apds_write_reg(APDS_REG_ENABLE, ENABLE_INIT) != NRF_SUCCESS) {
     return false;
   }
   _gestureEnabled = false;

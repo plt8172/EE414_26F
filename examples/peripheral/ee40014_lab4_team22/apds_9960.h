@@ -8,12 +8,11 @@ enum {
   GESTURE_RIGHT = 3
 };
 
-void prox_int_clr(void);
+void apds_prox_int_clear(void);
 
-void apds9960_init(void);
+void apds_init(void);
 
-bool enableGesture(void);
-int readGesture(void);
-int handleGesture(void);
+int apds_read_gesture(void);
+void apds_handle_gesture(void);
 bool apds_switch_to_gesture(void);
 bool apds_switch_to_prox(void);

@@ -30,11 +30,11 @@
 NRF_TWI_MNGR_DEF(m_oled, MAX_PENDING_TRANSACTIONS,
                  TWI_INSTANCE_ID); // Macro definition for OLED twi manager.
 
-static void twi_config(void);
-static ret_code_t OLED_write(const uint8_t *data, uint8_t len,
+static void oled_twi_init(void);
+static ret_code_t oled_write(const uint8_t *data, uint8_t len,
                              uint8_t ctrl_type);
-static ret_code_t OLED_clear(void);
-static ret_code_t OLED_draw_bitmap(const uint8_t *data, uint8_t x, uint8_t page,
+static ret_code_t oled_clear(void);
+static ret_code_t oled_draw_bitmap(const uint8_t *data, uint8_t x, uint8_t page,
                                    uint8_t width, uint8_t page_count);
 
 /**
@@ -290,7 +290,7 @@ static const uint8_t oled_digits[11][14 * 2] = {
 };
 
 /* Initialization function for OLED transaction. */
-static void twi_config(void) {
+static void oled_twi_init(void) {
   ret_code_t err_code;
 
   const nrf_drv_twi_config_t twi_oled_config = {
@@ -305,8 +305,8 @@ static void twi_config(void) {
 }
 
 /* Initializing OLED display. */
-void ssd1306_init(void) {
-  twi_config();
+void oled_init(void) {
+  oled_twi_init();
 
   ret_code_t err_code;
 
@@ -317,34 +317,35 @@ void ssd1306_init(void) {
                                                              // initializing
                                                              // display
 
-  err_code = OLED_write(oled_init_cmd, sizeof(oled_init_cmd), OLED_CTRL_CMD);
+  err_code = oled_write(oled_init_cmd, sizeof(oled_init_cmd), OLED_CTRL_CMD);
   APP_ERROR_CHECK(err_code);
 
-  err_code = OLED_clear();
+  err_code = oled_clear();
   APP_ERROR_CHECK(err_code);
 }
 
 /* Display ON/OFF (sleep/wake up) */
-void ssd1306_display_on(void) {
+void oled_display_on(void) {
   ret_code_t err_code;
   const uint8_t command = 0xAF;
 
-  err_code = OLED_write(&command, 1, OLED_CTRL_CMD);
+  err_code = oled_write(&command, 1, OLED_CTRL_CMD);
   APP_ERROR_CHECK(err_code);
 }
-void ssd1306_display_off(void) {
+void oled_display_off(void) {
   ret_code_t err_code;
   const uint8_t command = 0xAE;
 
-  err_code = OLED_write(&command, 1, OLED_CTRL_CMD);
+  err_code = oled_write(&command, 1, OLED_CTRL_CMD);
   APP_ERROR_CHECK(err_code);
 }
 
 /* Write function for OLED transaction. */
-static ret_code_t OLED_write(const uint8_t *data, uint8_t len,
+static ret_code_t oled_write(const uint8_t *data, uint8_t len,
                              uint8_t ctrl_type) {
-  if (len > OLED_MAX_TRANSFER_BYTE)
+  if (len > OLED_MAX_TRANSFER_BYTE) {
     return NRF_ERROR_INVALID_LENGTH; // Prevent over-length transferring
+  }
 
   uint8_t buf[OLED_MAX_TRANSFER_BYTE + 1];
   buf[0] = ctrl_type;
@@ -357,30 +358,32 @@ static ret_code_t OLED_write(const uint8_t *data, uint8_t len,
 }
 
 /* Clearing OLED display with zero. */
-static ret_code_t OLED_clear(void) {
+static ret_code_t oled_clear(void) {
   ret_code_t err_code;
 
   const uint8_t addr_cmd[] = {0x21, 0x00, 0x7F, 0x22,
                               0x00, 0x07}; // Designating the range of clearing
 
   // write command transfer
-  err_code = OLED_write(addr_cmd, sizeof(addr_cmd), OLED_CTRL_CMD);
-  if (err_code != NRF_SUCCESS)
+  err_code = oled_write(addr_cmd, sizeof(addr_cmd), OLED_CTRL_CMD);
+  if (err_code != NRF_SUCCESS) {
     return err_code;
+  }
 
   // data transfer
   uint8_t dummy[OLED_MAX_TRANSFER_BYTE] = {0};
   for (int i = 0; i < 8; i++) {
-    err_code = OLED_write(dummy, OLED_MAX_TRANSFER_BYTE, OLED_CTRL_DATA);
-    if (err_code != NRF_SUCCESS)
+    err_code = oled_write(dummy, OLED_MAX_TRANSFER_BYTE, OLED_CTRL_DATA);
+    if (err_code != NRF_SUCCESS) {
       return err_code;
+    }
   }
 
   return err_code;
 }
 
 /* Draw page-aligned bitmap data using horizontal addressing. */
-static ret_code_t OLED_draw_bitmap(const uint8_t *data, uint8_t x, uint8_t page,
+static ret_code_t oled_draw_bitmap(const uint8_t *data, uint8_t x, uint8_t page,
                                    uint8_t width, uint8_t page_count) {
   ret_code_t err_code;
 
@@ -393,32 +396,35 @@ static ret_code_t OLED_draw_bitmap(const uint8_t *data, uint8_t x, uint8_t page,
                             0x22, page, (uint8_t)(page + page_count - 1)};
 
   // write command transfer
-  err_code = OLED_write(window, sizeof(window), OLED_CTRL_CMD);
-  if (err_code != NRF_SUCCESS)
+  err_code = oled_write(window, sizeof(window), OLED_CTRL_CMD);
+  if (err_code != NRF_SUCCESS) {
     return err_code;
+  }
 
   // data transfer
   for (uint8_t i = 0; i < page_count; i++) {
-    err_code = OLED_write(data + i * width, width, OLED_CTRL_DATA);
-    if (err_code != NRF_SUCCESS)
+    err_code = oled_write(data + i * width, width, OLED_CTRL_DATA);
+    if (err_code != NRF_SUCCESS) {
       return err_code;
+    }
   }
   return NRF_SUCCESS;
 }
 
-ret_code_t OLED_show_logo(void) {
-  return OLED_draw_bitmap(oled_logo, 0, 0, 128, 8);
+ret_code_t oled_show_logo(void) {
+  return oled_draw_bitmap(oled_logo, 0, 0, 128, 8);
 }
 
-ret_code_t OLED_show_cat(void) {
-  return OLED_draw_bitmap(oled_cat, 0, 0, 128, 8);
+ret_code_t oled_show_cat(void) {
+  return oled_draw_bitmap(oled_cat, 0, 0, 128, 8);
 }
 
 /* Each digit/colon is its own 14x16 image, not a full-screen clock image. */
-ret_code_t OLED_show_clock(int sec) {
-  ret_code_t err_code = OLED_clear();
-  if (err_code != NRF_SUCCESS)
+ret_code_t oled_show_clock(int sec) {
+  ret_code_t err_code = oled_clear();
+  if (err_code != NRF_SUCCESS) {
     return err_code;
+  }
 
   int r, h, m, s;
   r = sec % 3600;
@@ -432,16 +438,17 @@ ret_code_t OLED_show_clock(int sec) {
 
   for (uint8_t i = 0; i < sizeof(time) - 1; i++) {
     uint8_t digit = time[i] == ':' ? 10 : (uint8_t)(time[i] - '0');
-    err_code = OLED_draw_bitmap(oled_digits[digit], 8 + i * 14, 3, 14, 2);
-    if (err_code != NRF_SUCCESS)
+    err_code = oled_draw_bitmap(oled_digits[digit], 8 + i * 14, 3, 14, 2);
+    if (err_code != NRF_SUCCESS) {
       return err_code;
+    }
   }
 
   return NRF_SUCCESS;
 }
 
 /* Invert the controller output; GDDRAM and the selected content stay intact. */
-ret_code_t OLED_set_inverted(bool inverted) {
+ret_code_t oled_set_inverted(bool inverted) {
   const uint8_t command = inverted ? 0xA7 : 0xA6;
-  return OLED_write(&command, 1, OLED_CTRL_CMD);
+  return oled_write(&command, 1, OLED_CTRL_CMD);
 }
