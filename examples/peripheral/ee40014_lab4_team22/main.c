@@ -18,63 +18,92 @@
 #include "nrfx_pdm.h"
 
 #include "apds_9960.h"
+#include "kws.h"
 #include "ssd_1306.h"
 
-#include "kws.h"
-
+/******************************************************************************/
+/********************************* Constants **********************************/
 #define TICK_INTERVAL_MS 1000 // Tick timer period: 1 sec
 #define POWER_UP_DELAY_MS 4   // Wait for sensor supply voltage to rise
-#define LED_BLINK_MS 50       // LED on-time after UP/DOWN gestures
+#define LED_ON_MS 100         // LED on-time after a gesture
 
 #define SECONDS_PER_DAY 86400
-#define SCREEN_TIMEOUT_SEC 5  // Turn the OLED off after this idle time
+#define SCREEN_TIMEOUT_SEC 15 // Turn the OLED off after this idle time
 #define GESTURE_TIMEOUT_SEC 3 // Return to proximity mode after this idle time
-#define IDLE_COUNT_MAX 10     // Saturation value of idle counters (no overflow)
+#define IDLE_COUNT_MAX 20     // Saturation value of idle counters (no overflow)
 
 STATIC_ASSERT(GESTURE_TIMEOUT_SEC < SCREEN_TIMEOUT_SEC,
               "Gesture timeout must be shorter than screen timeout");
 STATIC_ASSERT(SCREEN_TIMEOUT_SEC < IDLE_COUNT_MAX,
               "Idle counters must saturate above the timeouts");
 
+/******************************************************************************/
+/****************************** Types & globals *******************************/
+typedef enum { SCREEN_MODE_CLOCK = 0, SCREEN_MODE_GALLERY = 1 } screen_mode_t;
+
 static const nrf_drv_timer_t m_tick_timer = NRF_DRV_TIMER_INSTANCE(0);
+static const nrf_drv_timer_t m_led_timer = NRF_DRV_TIMER_INSTANCE(2);
 
-static volatile int idle_sec = 0;
+/* Time counters (updated in tick_timer_handler) */
 static volatile int clock_sec = 0;
-
-static volatile bool is_gesture_mode = false;
+static volatile int idle_sec = 0;
 static volatile int gesture_idle_sec = 0;
 
+/* Events from interrupt handlers */
 static volatile bool tick_pending = false;
 static volatile bool prox_pending = false;
 
+/* APDS sensor & screen state */
+static volatile bool is_gesture_mode = false;
+static screen_mode_t screen_mode = SCREEN_MODE_CLOCK;
 static bool is_clock_shown = true;
 
+/* PDM double buffer */
 static int16_t pdm_buf[2][KWS_HOP];
-static uint8_t next = 0;
-static int16_t *volatile ready_buf = NULL;
+static uint8_t pdm_next = 0;
+static int16_t *volatile pdm_ready_buf = NULL;
+static int pdm_released_count = 0;
 
-static int num_released = 0;
+/******************************************************************************/
+/********************************** Helpers ***********************************/
+static void log_if_failed(ret_code_t err_code, const char *func_name) {
+  if (err_code != NRF_SUCCESS) {
+    NRF_LOG_INFO("%s failed!", func_name);
+  }
+}
 
+/******************************************************************************/
+/***************************** Interrupt handlers *****************************/
+/**
+ * PDM: hand a full buffer to the main loop and supply the next one.
+ */
 static void pdm_handler(nrfx_pdm_evt_t const *const p_evt) {
   if (p_evt->buffer_released) { // 1) full buffer
-    if (num_released < 10) {
-      num_released++;
+    // skip ~200 ms (10 x 20 ms) of start-up transient
+    if (pdm_released_count < 10) {
+      pdm_released_count++;
     } else {
-      ready_buf = p_evt->buffer_released;
+      pdm_ready_buf = p_evt->buffer_released;
     }
   }
 
   if (p_evt->buffer_requested) { // 2) next buffer
-    nrfx_pdm_buffer_set(pdm_buf[next], KWS_HOP);
-    next ^= 1; // 0 <-> 1
+    nrfx_pdm_buffer_set(pdm_buf[pdm_next], KWS_HOP);
+    pdm_next ^= 1; // 0 <-> 1
   }
 }
 
+/**
+ * APDS-9960 interrupt pin: proximity detected.
+ */
 static void int_pin_handler(nrf_drv_gpiote_pin_t pin,
                             nrf_gpiote_polarity_t action) {
   prox_pending = true;
 }
 
+/**
+ * 1-sec tick: advance the clock and the idle counters.
+ */
 static void tick_timer_handler(nrf_timer_event_t event_type, void *p_context) {
   // count idle seconds for the screen timeout
   if (idle_sec < IDLE_COUNT_MAX) {
@@ -96,12 +125,16 @@ static void tick_timer_handler(nrf_timer_event_t event_type, void *p_context) {
   }
 }
 
-static void log_if_failed(ret_code_t err_code, const char *func_name) {
-  if (err_code != NRF_SUCCESS) {
-    NRF_LOG_INFO("%s failed!", func_name);
-  }
+/**
+ * One-shot LED timer expired: turn the gesture LEDs off.
+ */
+static void led_timer_handler(nrf_timer_event_t event_type, void *p_context) {
+  bsp_board_leds_off();
+  nrf_drv_timer_disable(&m_led_timer);
 }
 
+/******************************************************************************/
+/******************************* Initialization *******************************/
 static void board_power_init(void) {
   // Sensor, pullup resistor & microphone power initialization
   nrf_gpio_pin_set(ENV_VDD_PIN);
@@ -150,6 +183,23 @@ static void tick_timer_init(void) {
   nrf_drv_timer_enable(&m_tick_timer);
 }
 
+/**
+ * One-shot timer that turns the LEDs off LED_ON_MS after a gesture.
+ * It is started by gesture_led_feedback() and stops itself on compare.
+ */
+static void led_timer_init(void) {
+  uint32_t time_ticks;
+  ret_code_t err_code;
+
+  nrf_drv_timer_config_t timer_cfg = NRF_DRV_TIMER_DEFAULT_CONFIG;
+  err_code = nrf_drv_timer_init(&m_led_timer, &timer_cfg, led_timer_handler);
+  APP_ERROR_CHECK(err_code);
+  time_ticks = nrf_drv_timer_ms_to_ticks(&m_led_timer, LED_ON_MS);
+  nrf_drv_timer_extended_compare(&m_led_timer, NRF_TIMER_CC_CHANNEL0,
+                                 time_ticks, NRF_TIMER_SHORT_COMPARE0_STOP_MASK,
+                                 true);
+}
+
 static void pdm_init(void) {
   ret_code_t err_code;
 
@@ -162,6 +212,179 @@ static void pdm_init(void) {
   APP_ERROR_CHECK(err_code);
 }
 
+/******************************************************************************/
+/******************************** Gesture mode ********************************/
+/**
+ * Update gesture-mode state after the gesture has been handled:
+ * reset the idle counters on a gesture, and return to proximity mode
+ * after GESTURE_TIMEOUT_SEC without gestures.
+ */
+static void gesture_mode_update(int gesture) {
+  if (gesture != GESTURE_NONE) {
+    idle_sec = 0;
+    gesture_idle_sec = 0;
+  }
+  if (gesture_idle_sec > GESTURE_TIMEOUT_SEC) {
+    if (!apds_switch_to_prox()) {
+      NRF_LOG_INFO("Switching to proximity mode failed!");
+    } else {
+      is_gesture_mode = false;
+    }
+  }
+}
+
+/**
+ * Show the detected gesture on the LEDs (both screen modes).
+ * The LEDs are turned off by m_led_timer LED_ON_MS later; a new gesture
+ * replaces the color and restarts the timer.
+ */
+static void gesture_led_feedback(int gesture) {
+  if (gesture == GESTURE_NONE) {
+    return;
+  }
+
+  bsp_board_leds_off();
+  switch (gesture) {
+  case GESTURE_UP: // red
+    bsp_board_led_on(LED_R_IDX);
+    break;
+  case GESTURE_DOWN: // blue
+    bsp_board_led_on(LED_B_IDX);
+    break;
+  case GESTURE_LEFT: // green
+    bsp_board_led_on(LED_G_IDX);
+    break;
+  case GESTURE_RIGHT: // white
+    bsp_board_leds_on();
+    break;
+  default:
+    break;
+  }
+
+  // (re)start the one-shot timer from zero
+  nrf_drv_timer_disable(&m_led_timer);
+  nrf_drv_timer_clear(&m_led_timer);
+  nrf_drv_timer_enable(&m_led_timer);
+}
+
+static void clock_handle_gesture(int gesture) {
+  switch (gesture) {
+  case GESTURE_UP:
+    log_if_failed(oled_set_inverted(true), "oled_set_inverted");
+    break;
+  case GESTURE_DOWN:
+    log_if_failed(oled_set_inverted(false), "oled_set_inverted");
+    break;
+  case GESTURE_LEFT:
+    log_if_failed(oled_show_logo(), "oled_show_logo");
+    is_clock_shown = false;
+    break;
+  case GESTURE_RIGHT:
+    log_if_failed(oled_show_clock(clock_sec), "oled_show_clock");
+    is_clock_shown = true;
+    break;
+  default:
+    break;
+  }
+}
+
+static void gallery_handle_gesture(int gesture) {
+  static int cat_num = 0;
+
+  switch (gesture) {
+  case GESTURE_UP:
+  case GESTURE_RIGHT: // next cat
+    cat_num = (cat_num + 1) % OLED_CAT_COUNT;
+    break;
+  case GESTURE_DOWN:
+  case GESTURE_LEFT: // previous cat
+    cat_num = (cat_num + OLED_CAT_COUNT - 1) % OLED_CAT_COUNT;
+    break;
+  default:
+    break;
+  }
+
+  if (gesture != GESTURE_NONE) {
+    log_if_failed(oled_show_cat(cat_num), "oled_show_cat");
+  }
+}
+
+/******************************************************************************/
+/***************************** Main loop handlers *****************************/
+/**
+ * Feed a filled PDM buffer to the keyword spotter.
+ */
+static void audio_process(void) {
+  if (!pdm_ready_buf) {
+    return;
+  }
+  int16_t *p = pdm_ready_buf;
+  pdm_ready_buf = NULL;
+  int dbfs = kws_push_hop(p);
+  NRF_LOG_INFO("dbfs: %d", dbfs);
+}
+
+/**
+ * 1-sec tick: screen timeout and clock redraw.
+ */
+static void tick_process(void) {
+  if (!tick_pending) {
+    return;
+  }
+  if (idle_sec == SCREEN_TIMEOUT_SEC) {
+    oled_display_off();
+    screen_mode = SCREEN_MODE_CLOCK;
+    is_clock_shown = true;
+  }
+  if (is_clock_shown) {
+    log_if_failed(oled_show_clock(clock_sec), "oled_show_clock");
+  }
+  tick_pending = false;
+}
+
+/**
+ * Proximity interrupt: wake the screen and switch APDS to gesture mode.
+ */
+static void prox_process(void) {
+  if (!prox_pending) {
+    return;
+  }
+  prox_pending = false;
+  idle_sec = 0;
+  oled_display_on();
+  if (!apds_switch_to_gesture()) {
+    NRF_LOG_INFO("Switching to gesture mode failed!");
+  } else {
+    is_gesture_mode = true;
+    gesture_idle_sec = 0;
+  }
+}
+
+/**
+ * Control the LEDs and screen from the detected gesture.
+ */
+static void gesture_process(void) {
+  if (!is_gesture_mode) {
+    return;
+  }
+  apds_handle_gesture();
+  int gesture = apds_read_gesture();
+
+  gesture_led_feedback(gesture);
+
+  switch (screen_mode) {
+  case SCREEN_MODE_CLOCK:
+    clock_handle_gesture(gesture);
+    break;
+  case SCREEN_MODE_GALLERY:
+    gallery_handle_gesture(gesture);
+    break;
+  }
+
+  gesture_mode_update(gesture);
+}
+
+/******************************************************************************/
 /* LAB 4: BLE & My Own Functionality */
 int main(void) {
   /**********************************************/
@@ -180,83 +403,18 @@ int main(void) {
 
   int_pin_init();
   tick_timer_init();
+  led_timer_init();
 
-  pdm_init();
   kws_init();
+  pdm_init();
   /**********************************************/
 
   log_if_failed(oled_show_clock(clock_sec), "oled_show_clock");
 
   while (true) {
-    if (ready_buf) {
-      int16_t *p = ready_buf;
-      ready_buf = NULL;
-    }
-
-    if (tick_pending) {
-      if (idle_sec == SCREEN_TIMEOUT_SEC) {
-        oled_display_off();
-      }
-      if (is_clock_shown) {
-        log_if_failed(oled_show_clock(clock_sec), "oled_show_clock");
-      }
-      tick_pending = false;
-    }
-    if (prox_pending) {
-      prox_pending = false;
-      idle_sec = 0;
-      oled_display_on();
-      if (!apds_switch_to_gesture()) {
-        NRF_LOG_INFO("Switching to gesture mode failed!");
-      } else {
-        is_gesture_mode = true;
-        gesture_idle_sec = 0;
-      }
-    }
-
-    /******************************************/
-    /* Control the LEDs from detected gesture */
-    bsp_board_leds_off();
-
-    if (is_gesture_mode) {
-      apds_handle_gesture();
-      int gesture = apds_read_gesture();
-      switch (gesture) {
-      case GESTURE_UP: // red
-        bsp_board_led_on(LED_R_IDX);
-        log_if_failed(oled_set_inverted(true), "oled_set_inverted");
-        nrf_delay_ms(LED_BLINK_MS);
-        break;
-      case GESTURE_DOWN: // blue
-        bsp_board_led_on(LED_B_IDX);
-        log_if_failed(oled_set_inverted(false), "oled_set_inverted");
-        nrf_delay_ms(LED_BLINK_MS);
-        break;
-      case GESTURE_LEFT: // green
-        bsp_board_led_on(LED_G_IDX);
-        log_if_failed(oled_show_logo(), "oled_show_logo");
-        is_clock_shown = false;
-        break;
-      case GESTURE_RIGHT: // white
-        bsp_board_leds_on();
-        log_if_failed(oled_show_clock(clock_sec), "oled_show_clock");
-        is_clock_shown = true;
-        break;
-      default:
-        break;
-      }
-      if (gesture != GESTURE_NONE) {
-        idle_sec = 0;
-        gesture_idle_sec = 0;
-      }
-      if (gesture_idle_sec > GESTURE_TIMEOUT_SEC) {
-        if (!apds_switch_to_prox()) {
-          NRF_LOG_INFO("Switching to proximity mode failed!");
-        } else {
-          is_gesture_mode = false;
-        }
-      }
-    }
-    /******************************************/
+    audio_process();
+    tick_process();
+    prox_process();
+    gesture_process();
   }
 }
