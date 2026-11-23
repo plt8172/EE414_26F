@@ -29,16 +29,16 @@
 #define LED_ON_MS 100         // LED on-time after a gesture
 
 #define SECONDS_PER_DAY 86400
-#define SCREEN_TIMEOUT_SEC 15 // Turn the OLED off after this idle time
-#define GESTURE_TIMEOUT_SEC 3 // Return to proximity mode after this idle time
-#define IDLE_COUNT_MAX 20     // Saturation value of idle counters (no overflow)
+#define SCREEN_TIMEOUT_SEC 10  // Turn the OLED off after this idle time
+#define GESTURE_TIMEOUT_SEC 10 // Return to proximity mode after this idle time
+#define IDLE_COUNT_MAX 20 // Saturation value of idle counters (no overflow)
 
 STATIC_ASSERT(GESTURE_TIMEOUT_SEC < SCREEN_TIMEOUT_SEC,
               "Gesture timeout must be shorter than screen timeout");
 STATIC_ASSERT(SCREEN_TIMEOUT_SEC < IDLE_COUNT_MAX,
               "Idle counters must saturate above the timeouts");
 
-#define KWS_GATE_DBFS -120.0f // Skip inference on hops quieter than this
+#define KWS_GATE_DBFS -90.0f // Skip inference on hops quieter than this
 
 /******************************************************************************/
 /****************************** Types & globals *******************************/
