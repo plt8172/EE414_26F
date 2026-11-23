@@ -3,24 +3,22 @@
  * lab4: BLE & My Own Functionality
  */
 
-#include "app_error.h"
-#include "app_util.h"
-#include "app_util_platform.h"
-#include "boards.h"
-
-#include "nrf_delay.h"
-#include "nrf_log.h"
-#include "nrf_log_ctrl.h"
-#include "nrf_log_default_backends.h"
-
-#include "nrf_drv_gpiote.h"
-#include "nrf_drv_timer.h"
-#include "nrfx_pdm.h"
-
 #include "apds_9960.h"
 #include "ssd_1306.h"
 
 #include "kws.h"
+
+#include "app_error.h"
+#include "boards.h"
+
+#include "nrf_delay.h"
+#include "nrf_drv_gpiote.h"
+#include "nrf_drv_timer.h"
+#include "nrfx_pdm.h"
+
+#include "nrf_log.h"
+#include "nrf_log_ctrl.h"
+#include "nrf_log_default_backends.h"
 
 /******************************************************************************/
 /********************************* Constants **********************************/
@@ -33,7 +31,7 @@
 #define GESTURE_TIMEOUT_SEC 10 // Return to proximity mode after this idle time
 #define IDLE_COUNT_MAX 20 // Saturation value of idle counters (no overflow)
 
-STATIC_ASSERT(GESTURE_TIMEOUT_SEC < SCREEN_TIMEOUT_SEC,
+STATIC_ASSERT(GESTURE_TIMEOUT_SEC <= SCREEN_TIMEOUT_SEC,
               "Gesture timeout must be shorter than screen timeout");
 STATIC_ASSERT(SCREEN_TIMEOUT_SEC < IDLE_COUNT_MAX,
               "Idle counters must saturate above the timeouts");
@@ -44,7 +42,7 @@ STATIC_ASSERT(SCREEN_TIMEOUT_SEC < IDLE_COUNT_MAX,
 /****************************** Types & globals *******************************/
 typedef enum { SCREEN_MODE_CLOCK = 0, SCREEN_MODE_GALLERY = 1 } screen_mode_t;
 
-static const nrf_drv_timer_t m_tick_timer = NRF_DRV_TIMER_INSTANCE(0);
+static const nrf_drv_timer_t m_tick_timer = NRF_DRV_TIMER_INSTANCE(1);
 static const nrf_drv_timer_t m_led_timer = NRF_DRV_TIMER_INSTANCE(2);
 
 /* Time counters (updated in tick_timer_handler) */

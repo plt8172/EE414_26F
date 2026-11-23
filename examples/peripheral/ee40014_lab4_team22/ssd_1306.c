@@ -10,8 +10,6 @@
 #include "ssd_1306.h"
 
 #include "app_error.h"
-#include "app_util_platform.h"
-
 #include "nrf_twi_mngr.h"
 
 // SSD1306 slave address: 0x3C

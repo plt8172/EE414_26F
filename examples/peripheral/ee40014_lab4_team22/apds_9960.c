@@ -7,12 +7,8 @@
 #include "boards.h"
 
 #include "app_error.h"
-#include "app_util.h"
-#include "app_util_platform.h"
-
 #include "nrf_delay.h"
 #include "nrf_drv_twi.h"
-#include "nrf_log.h"
 
 // APDS-9960 slave address: 0x39
 #define APDS_ADDR 0x39U
@@ -266,7 +262,6 @@ void apds_handle_gesture(void) {
     d = fifo_data[i + 1];
     l = fifo_data[i + 2];
     r = fifo_data[i + 3];
-    // NRF_LOG_INFO("%x,%x,%x,%x",u,d,l,r);
 
     if ((u < gestureThreshold) && (d < gestureThreshold) &&
         (l < gestureThreshold) && (r < gestureThreshold)) {
@@ -274,7 +269,6 @@ void apds_handle_gesture(void) {
       if (_gestureDirInX != 0 || _gestureDirInY != 0) {
         int totalX = _gestureDirInX - _gestureDirectionX;
         int totalY = _gestureDirInY - _gestureDirectionY;
-        // NRF_LOG_INFO("OUT %d, %d",totalX,totalY);
 
         if (totalX < -_gestureSensitivity) {
           _detectedGesture = GESTURE_LEFT;
