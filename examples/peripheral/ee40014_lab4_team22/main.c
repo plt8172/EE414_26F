@@ -6,9 +6,11 @@
 #include "apds_9960.h"
 #include "ssd_1306.h"
 
+#include "cts.h"
 #include "kws.h"
 
 #include "app_error.h"
+#include "app_timer.h"
 #include "boards.h"
 
 #include "nrf_delay.h"
@@ -481,6 +483,8 @@ static void gesture_process(void) {
 /************************ LAB 4: BLE & Custom Functios ************************/
 int main(void) {
   /****** initialization processes ******/
+  bool erase_bonds = false;
+
   board_power_init();
 
   APP_ERROR_CHECK(NRF_LOG_INIT(NULL));
@@ -495,10 +499,22 @@ int main(void) {
   int_pin_init();
   tick_timer_init();
   led_timer_init();
+  APP_ERROR_CHECK(app_timer_init());
 
   kws_init();
   pdm_init();
+
+  ble_stack_init();
+  gap_params_init();
+  gatt_init();
+  db_discovery_init();
+  advertising_init();
+  peer_manager_init();
+  services_init();
+  conn_params_init();
   /**************************************/
+
+  advertising_start(erase_bonds);
 
   if (oled_show_clock(clock_sec) != NRF_SUCCESS) {
     NRF_LOG_INFO("oled_show_clock failed!");
