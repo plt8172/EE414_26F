@@ -72,6 +72,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "nrf_atomic.h"
 #include "nrf_log.h"
 #include "nrf_log_ctrl.h"
 #include "nrf_log_default_backends.h"
@@ -150,7 +151,7 @@ NRF_BLE_GQ_DEF(m_ble_gatt_queue, NRF_SDH_BLE_PERIPHERAL_LINK_COUNT,
                NRF_BLE_GQ_QUEUE_SIZE);
 
 /** current time in sec **/
-static volatile int clock_sec = NULL;
+static volatile uint32_t clock_sec = UINT32_MAX;
 
 /** Device reference handle to the current bonded central. */
 static pm_peer_id_t m_peer_id;
@@ -172,6 +173,10 @@ static char const *day_of_week[] = {"Unknown",   "Monday",   "Tuesday",
 static char const *month_of_year[] = {
     "Unknown", "January", "February",  "March",   "April",    "May",     "June",
     "July",    "August",  "September", "October", "November", "December"};
+
+uint32_t update_clock(void) {
+  return nrf_atomic_u32_fetch_store(&clock_sec, UINT32_MAX);
+}
 
 /**@brief Callback function for asserts in the SoftDevice.
  *

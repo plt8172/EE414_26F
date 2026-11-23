@@ -525,5 +525,10 @@ int main(void) {
     tick_process();
     prox_process();
     gesture_process();
+
+    int t = update_clock();
+    if (t != -1) {
+      clock_sec = t;
+    }
   }
 }
