@@ -147,7 +147,7 @@
 // <1=> Left rising
 
 #ifndef NRFX_PDM_CONFIG_EDGE
-#define NRFX_PDM_CONFIG_EDGE 0
+#define NRFX_PDM_CONFIG_EDGE 1
 #endif
 
 // <o> NRFX_PDM_CONFIG_CLOCK_FREQ  - Clock frequency
@@ -155,9 +155,10 @@
 // <134217728=> 1000k
 // <138412032=> 1032k (default)
 // <142606336=> 1067k
+// <167772160=> 1280k (nominal for RATIO 80, used with MP34DT06J)
 
 #ifndef NRFX_PDM_CONFIG_CLOCK_FREQ
-#define NRFX_PDM_CONFIG_CLOCK_FREQ 138412032
+#define NRFX_PDM_CONFIG_CLOCK_FREQ 167772160
 #endif
 
 // <o> NRFX_PDM_CONFIG_IRQ_PRIORITY  - Interrupt priority

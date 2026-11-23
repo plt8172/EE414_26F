@@ -38,6 +38,8 @@ STATIC_ASSERT(GESTURE_TIMEOUT_SEC < SCREEN_TIMEOUT_SEC,
 STATIC_ASSERT(SCREEN_TIMEOUT_SEC < IDLE_COUNT_MAX,
               "Idle counters must saturate above the timeouts");
 
+#define KWS_GATE_DBFS -120.0f // Skip inference on hops quieter than this
+
 /******************************************************************************/
 /****************************** Types & globals *******************************/
 typedef enum { SCREEN_MODE_CLOCK = 0, SCREEN_MODE_GALLERY = 1 } screen_mode_t;
@@ -58,6 +60,10 @@ static volatile bool prox_pending = false;
 static volatile bool is_gesture_mode = false;
 static screen_mode_t screen_mode = SCREEN_MODE_CLOCK;
 static bool is_clock_shown = true;
+static int gallery_cat_num = 0; // cat currently selected in the gallery
+
+/* Keyword spotting state */
+static bool is_listening = false; // previous hop was fed to the spotter
 
 /* PDM double buffer */
 static int16_t pdm_buf[2][KWS_HOP];
@@ -201,6 +207,10 @@ static void pdm_init(void) {
   err_code = nrfx_pdm_init(&pdm_config, pdm_handler);
   APP_ERROR_CHECK(err_code);
 
+  // 1.280 MHz / 80 = 16 kHz (MP34DT06J needs >= 1.2 MHz clock).
+  // nrfx in SDK 17.1 has no RATIO option, so set the register directly.
+  NRF_PDM->RATIO = PDM_RATIO_RATIO_Ratio80 << PDM_RATIO_RATIO_Pos;
+
   err_code = nrfx_pdm_start();
   APP_ERROR_CHECK(err_code);
 }
@@ -290,25 +300,83 @@ static void clock_handle_gesture(int gesture) {
 }
 
 static void gallery_handle_gesture(int gesture) {
-  static int cat_num = 0;
-
   switch (gesture) {
   case GESTURE_UP:
   case GESTURE_RIGHT: // next cat
-    cat_num = (cat_num + 1) % OLED_CAT_COUNT;
+    gallery_cat_num = (gallery_cat_num + 1) % OLED_CAT_COUNT;
     break;
   case GESTURE_DOWN:
   case GESTURE_LEFT: // previous cat
-    cat_num = (cat_num + OLED_CAT_COUNT - 1) % OLED_CAT_COUNT;
+    gallery_cat_num = (gallery_cat_num + OLED_CAT_COUNT - 1) % OLED_CAT_COUNT;
     break;
   default:
     break;
   }
 
   if (gesture != GESTURE_NONE) {
-    if (oled_show_cat(cat_num) != NRF_SUCCESS) {
+    if (oled_show_cat(gallery_cat_num) != NRF_SUCCESS) {
       NRF_LOG_INFO("oled_show_cat failed!");
     }
+  }
+}
+
+/******************************************************************************/
+/********************************* Wake word **********************************/
+/**
+ * Whether the current audio hop should be fed to the keyword spotter.
+ * Audio is ignored while APDS is in gesture mode and while the gallery is
+ * shown; the spotter keeps listening while the screen is off.
+ */
+static bool audio_should_listen(void) {
+  return !is_gesture_mode && screen_mode == SCREEN_MODE_CLOCK;
+}
+
+/**
+ * Enter the gallery after the wake word is detected.
+ * If the panel is off, the cat is drawn first and the panel is turned on
+ * afterwards (same order as prox_process() does for the clock).
+ * The clock-mode inversion is kept as it is.
+ */
+static void gallery_enter(void) {
+  NRF_LOG_INFO("Wake word detected: gallery mode");
+
+  idle_sec = 0;
+  screen_mode = SCREEN_MODE_GALLERY;
+  is_clock_shown = false;
+
+  if (oled_show_cat(gallery_cat_num) != NRF_SUCCESS) {
+    NRF_LOG_INFO("oled_show_cat failed!");
+  }
+  if (!oled_is_display_on()) {
+    oled_display_on();
+  }
+}
+
+/**
+ * Run inference every KWS_STRIDE_HOPS hops once the feature ring buffer is
+ * full, and enter the gallery on a detection.
+ * Quiet hops (below KWS_GATE_DBFS) skip inference; kws_detect(0) is still
+ * called so that two loud windows separated by silence are not counted as
+ * consecutive detections.
+ */
+static void wake_word_check(float dbfs) {
+  if (!kws_ready() || kws_hop_count() % KWS_STRIDE_HOPS != 0) {
+    return;
+  }
+
+  if (dbfs < KWS_GATE_DBFS) {
+    kws_detect(0.0f);
+    return;
+  }
+
+  float probs[KWS_N_CLASSES];
+  float p_wake = kws_infer(probs);
+  // classes: wake, other, noise (percent, for tuning)
+  NRF_LOG_INFO("kws: %d %d %d (dbfs %d)", (int)(probs[0] * 100),
+               (int)(probs[1] * 100), (int)(probs[2] * 100), (int)dbfs);
+
+  if (kws_detect(p_wake)) {
+    gallery_enter();
   }
 }
 
@@ -323,8 +391,19 @@ static void audio_process(void) {
   }
   int16_t *p = pdm_ready_buf;
   pdm_ready_buf = NULL;
-  int dbfs = kws_push_hop(p);
-  NRF_LOG_INFO("dbfs: %d", dbfs);
+
+  if (!audio_should_listen()) {
+    is_listening = false; // drop this hop
+    return;
+  }
+  if (!is_listening) {
+    // first hop after audio was ignored: do not mix old and new audio
+    kws_reset();
+    is_listening = true;
+  }
+
+  float dbfs = kws_push_hop(p);
+  wake_word_check(dbfs);
 }
 
 /**
@@ -401,11 +480,9 @@ static void gesture_process(void) {
 }
 
 /******************************************************************************/
-/* LAB 4: BLE & My Own Functionality */
+/************************ LAB 4: BLE & Custom Functios ************************/
 int main(void) {
-  /**********************************************/
-  /* All the initialization should be done here */
-  // Please read the lab document carefully!
+  /****** initialization processes ******/
   board_power_init();
 
   APP_ERROR_CHECK(NRF_LOG_INIT(NULL));
@@ -423,7 +500,7 @@ int main(void) {
 
   kws_init();
   pdm_init();
-  /**********************************************/
+  /**************************************/
 
   if (oled_show_clock(clock_sec) != NRF_SUCCESS) {
     NRF_LOG_INFO("oled_show_clock failed!");
