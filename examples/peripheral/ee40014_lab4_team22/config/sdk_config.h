@@ -48,6 +48,12 @@
 // <h> nRF_BLE
 
 //==========================================================
+// <o> NRF_BLE_GQ_QUEUE_SIZE - Queue size for BLE GATT Queue module. 
+#ifndef NRF_BLE_GQ_QUEUE_SIZE
+#define NRF_BLE_GQ_QUEUE_SIZE 4
+#endif
+
+//==========================================================
 // <q> BLE_ADVERTISING_ENABLED  - ble_advertising - Advertising module
 
 #ifndef BLE_ADVERTISING_ENABLED
