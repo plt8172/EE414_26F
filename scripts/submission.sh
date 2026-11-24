@@ -51,6 +51,7 @@ copy_tree() {
         --exclude='Output/' \
         --exclude='_build/' \
         --exclude='*.emSession' \
+        --exclude='*.jlink' \
         "$source_path" "$destination_path"
 }
 
