@@ -12,6 +12,7 @@
 #include "app_error.h"
 #include "app_timer.h"
 #include "boards.h"
+#include <stdint.h>
 
 #include "nrf_delay.h"
 #include "nrf_drv_gpiote.h"
@@ -29,9 +30,9 @@
 #define LED_ON_MS 100         // LED on-time after a gesture
 
 #define SECONDS_PER_DAY 86400
-#define SCREEN_TIMEOUT_SEC 10  // Turn the OLED off after this idle time
-#define GESTURE_TIMEOUT_SEC 10 // Return to proximity mode after this idle time
-#define IDLE_COUNT_MAX 20 // Saturation value of idle counters (no overflow)
+#define SCREEN_TIMEOUT_SEC 5 // Turn the OLED off after this idle time
+#define GESTURE_TIMEOUT_SEC 3 // Return to proximity mode after this idle time
+#define IDLE_COUNT_MAX 25     // Saturation value of idle counters (no overflow)
 
 STATIC_ASSERT(GESTURE_TIMEOUT_SEC <= SCREEN_TIMEOUT_SEC,
               "Gesture timeout must be shorter than screen timeout");
@@ -526,8 +527,8 @@ int main(void) {
     prox_process();
     gesture_process();
 
-    int t = update_clock();
-    if (t != -1) {
+    uint32_t t = update_clock();
+    if (t != UINT32_MAX) {
       clock_sec = t;
     }
   }

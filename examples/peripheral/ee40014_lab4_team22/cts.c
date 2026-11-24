@@ -1,44 +1,4 @@
 /**
- * Copyright (c) 2014 - 2021, Nordic Semiconductor ASA
- *
- * All rights reserved.
- *
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions are met:
- *
- * 1. Redistributions of source code must retain the above copyright notice,
- * this list of conditions and the following disclaimer.
- *
- * 2. Redistributions in binary form, except as embedded into a Nordic
- *    Semiconductor ASA integrated circuit in a product or a software update for
- *    such product, must reproduce the above copyright notice, this list of
- *    conditions and the following disclaimer in the documentation and/or other
- *    materials provided with the distribution.
- *
- * 3. Neither the name of Nordic Semiconductor ASA nor the names of its
- *    contributors may be used to endorse or promote products derived from this
- *    software without specific prior written permission.
- *
- * 4. This software, with or without modification, must only be used with a
- *    Nordic Semiconductor ASA integrated circuit.
- *
- * 5. Any software provided in binary form under this license must not be
- * reverse engineered, decompiled, modified and/or disassembled.
- *
- * THIS SOFTWARE IS PROVIDED BY NORDIC SEMICONDUCTOR ASA "AS IS" AND ANY EXPRESS
- * OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
- * OF MERCHANTABILITY, NONINFRINGEMENT, AND FITNESS FOR A PARTICULAR PURPOSE ARE
- * DISCLAIMED. IN NO EVENT SHALL NORDIC SEMICONDUCTOR ASA OR CONTRIBUTORS BE
- * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
- * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
- * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
- * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
- * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
- * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
- * POSSIBILITY OF SUCH DAMAGE.
- *
- */
-/**
  * BLE Current Time Service Example
  * src: ble_app_cts_c
  */
@@ -46,9 +6,8 @@
 #include "cts.h"
 
 #include "app_error.h"
-#include "ble.h"
-// #include "app_scheduler.h"
 #include "app_timer.h"
+#include "ble.h"
 #include "ble_advdata.h"
 #include "ble_advertising.h"
 #include "ble_conn_params.h"
@@ -57,13 +16,10 @@
 #include "ble_db_discovery.h"
 #include "ble_hci.h"
 #include "ble_srv_common.h"
-// #include "bsp_btn_ble.h"
 #include "fds.h"
 #include "nordic_common.h"
 #include "nrf.h"
 #include "nrf_ble_gatt.h"
-// #include "nrf_ble_qwr.h"
-// #include "nrf_pwr_mgmt.h"
 #include "nrf_sdh.h"
 #include "nrf_sdh_ble.h"
 #include "nrf_sdh_soc.h"
@@ -151,7 +107,7 @@ NRF_BLE_GQ_DEF(m_ble_gatt_queue, NRF_SDH_BLE_PERIPHERAL_LINK_COUNT,
                NRF_BLE_GQ_QUEUE_SIZE);
 
 /** current time in sec **/
-static volatile uint32_t clock_sec = UINT32_MAX;
+static volatile uint32_t current_time_sec = UINT32_MAX;
 
 /** Device reference handle to the current bonded central. */
 static pm_peer_id_t m_peer_id;
@@ -166,16 +122,8 @@ static uint32_t m_whitelist_peer_cnt;
 static ble_uuid_t m_adv_uuids[] = {
     {BLE_UUID_CURRENT_TIME_SERVICE, BLE_UUID_TYPE_BLE}};
 
-static char const *day_of_week[] = {"Unknown",   "Monday",   "Tuesday",
-                                    "Wednesday", "Thursday", "Friday",
-                                    "Saturday",  "Sunday"};
-
-static char const *month_of_year[] = {
-    "Unknown", "January", "February",  "March",   "April",    "May",     "June",
-    "July",    "August",  "September", "October", "November", "December"};
-
 uint32_t update_clock(void) {
-  return nrf_atomic_u32_fetch_store(&clock_sec, UINT32_MAX);
+  return nrf_atomic_u32_fetch_store(&current_time_sec, UINT32_MAX);
 }
 
 /**@brief Callback function for asserts in the SoftDevice.
@@ -326,57 +274,7 @@ static void current_time_error_handler(uint32_t nrf_error) {
  *
  * @param[in] p_evt  Event received from the Current Time Service client.
  */
-static int current_time_print(ble_cts_c_evt_t *p_evt) {
-  NRF_LOG_INFO("\r\nCurrent Time:");
-  NRF_LOG_INFO("\r\nDate:");
-
-  NRF_LOG_INFO("\tDay of week   %s",
-               (uint32_t)day_of_week[p_evt->params.current_time.exact_time_256
-                                         .day_date_time.day_of_week]);
-
-  if (p_evt->params.current_time.exact_time_256.day_date_time.date_time.day ==
-      0) {
-    NRF_LOG_INFO("\tDay of month  Unknown");
-  } else {
-    NRF_LOG_INFO(
-        "\tDay of month  %i",
-        p_evt->params.current_time.exact_time_256.day_date_time.date_time.day);
-  }
-
-  NRF_LOG_INFO("\tMonth of year %s",
-               (uint32_t)month_of_year[p_evt->params.current_time.exact_time_256
-                                           .day_date_time.date_time.month]);
-  if (p_evt->params.current_time.exact_time_256.day_date_time.date_time.year ==
-      0) {
-    NRF_LOG_INFO("\tYear          Unknown");
-  } else {
-    NRF_LOG_INFO(
-        "\tYear          %i",
-        p_evt->params.current_time.exact_time_256.day_date_time.date_time.year);
-  }
-  NRF_LOG_INFO("\r\nTime:");
-  NRF_LOG_INFO(
-      "\tHours     %i",
-      p_evt->params.current_time.exact_time_256.day_date_time.date_time.hours);
-  NRF_LOG_INFO("\tMinutes   %i", p_evt->params.current_time.exact_time_256
-                                     .day_date_time.date_time.minutes);
-  NRF_LOG_INFO("\tSeconds   %i", p_evt->params.current_time.exact_time_256
-                                     .day_date_time.date_time.seconds);
-  NRF_LOG_INFO("\tFractions %i/256 of a second",
-               p_evt->params.current_time.exact_time_256.fractions256);
-
-  NRF_LOG_INFO("\r\nAdjust reason:\r");
-  NRF_LOG_INFO(
-      "\tDaylight savings %x",
-      p_evt->params.current_time.adjust_reason.change_of_daylight_savings_time);
-  NRF_LOG_INFO("\tTime zone        %x",
-               p_evt->params.current_time.adjust_reason.change_of_time_zone);
-  NRF_LOG_INFO(
-      "\tExternal update  %x",
-      p_evt->params.current_time.adjust_reason.external_reference_time_update);
-  NRF_LOG_INFO("\tManual update    %x",
-               p_evt->params.current_time.adjust_reason.manual_time_update);
-
+static int current_time_return(ble_cts_c_evt_t *p_evt) {
   return p_evt->params.current_time.exact_time_256.day_date_time.date_time
                  .hours *
              3600 +
@@ -425,7 +323,7 @@ static void on_cts_c_evt(ble_cts_c_t *p_cts, ble_cts_c_evt_t *p_evt) {
 
   case BLE_CTS_C_EVT_CURRENT_TIME:
     NRF_LOG_INFO("Current Time received.");
-    clock_sec = current_time_print(p_evt);
+    current_time_sec = current_time_return(p_evt);
     break;
 
   case BLE_CTS_C_EVT_INVALID_TIME:
