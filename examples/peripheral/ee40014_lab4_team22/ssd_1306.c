@@ -11,6 +11,7 @@
 
 #include "app_error.h"
 #include "nrf_twi_mngr.h"
+#include "nrf_pwr_mgmt.h"
 
 // SSD1306 slave address: 0x3C
 #define OLED_ADDR 0x3CU
@@ -627,7 +628,7 @@ static ret_code_t oled_write(const uint8_t *data, uint8_t len,
   nrf_twi_mngr_transfer_t xfer = NRF_TWI_MNGR_WRITE(
       OLED_ADDR, buf, len + 1, 0); // Struct for transfer information
 
-  return nrf_twi_mngr_perform(&m_oled, NULL, &xfer, 1, NULL);
+  return nrf_twi_mngr_perform(&m_oled, NULL, &xfer, 1, nrf_pwr_mgmt_run);
 }
 
 /* Clearing OLED display with zero. */

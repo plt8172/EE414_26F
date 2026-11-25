@@ -16,8 +16,12 @@
 
 #include "nrf_delay.h"
 #include "nrf_drv_gpiote.h"
-#include "nrf_drv_timer.h"
-#include "nrfx_pdm.h"
+#include "app_scheduler.h"
+#include "app_util_platform.h"
+#include "nrf_atomic.h"
+#include "nrf_pwr_mgmt.h"
+#include "audio_stream.h"
+#include "watch_wait.h"
 
 #include "nrf_log.h"
 #include "nrf_log_ctrl.h"
@@ -25,6 +29,8 @@
 
 /******************************************************************************/
 /********************************* Constants **********************************/
+#define LAB4_RTC_RUNTIME 1
+#define GESTURE_POLL_MS 40
 #define TICK_INTERVAL_MS 1000 // Tick timer period: 1 sec
 #define POWER_UP_DELAY_MS 4   // Wait for sensor supply voltage to rise
 #define LED_ON_MS 100         // LED on-time after a gesture
@@ -45,20 +51,21 @@ STATIC_ASSERT(SCREEN_TIMEOUT_SEC < IDLE_COUNT_MAX,
 /****************************** Types & globals *******************************/
 typedef enum { SCREEN_MODE_CLOCK = 0, SCREEN_MODE_GALLERY = 1 } screen_mode_t;
 
-static const nrf_drv_timer_t m_tick_timer = NRF_DRV_TIMER_INSTANCE(1);
-static const nrf_drv_timer_t m_led_timer = NRF_DRV_TIMER_INSTANCE(2);
+APP_TIMER_DEF(m_tick_timer);
+APP_TIMER_DEF(m_led_timer);
+APP_TIMER_DEF(m_gesture_timer);
 
-/* Time counters (updated in tick_timer_handler) */
-static volatile int clock_sec = 0;
-static volatile int idle_sec = 0;
-static volatile int gesture_idle_sec = 0;
+/* Application state is owned by main context. */
+static int clock_sec = 0;
+static int idle_sec = 0;
+static int gesture_idle_sec = 0;
 
 /* Events from interrupt handlers */
-static volatile bool tick_pending = false;
+static nrf_atomic_u32_t tick_pending;
 static volatile bool prox_pending = false;
 
 /* APDS sensor & screen state */
-static volatile bool is_gesture_mode = false;
+static bool is_gesture_mode = false;
 static screen_mode_t screen_mode = SCREEN_MODE_CLOCK;
 static bool is_clock_shown = true;
 static int gallery_cat_num = 0; // cat currently selected in the gallery
@@ -66,71 +73,68 @@ static int gallery_cat_num = 0; // cat currently selected in the gallery
 /* Keyword spotting state */
 static bool is_listening = false; // previous hop was fed to the spotter
 
-/* PDM double buffer */
-static int16_t pdm_buf[2][KWS_HOP];
-static uint8_t pdm_next = 0;
-static int16_t *volatile pdm_ready_buf = NULL;
-static int pdm_released_count = 0;
+/* Small control events share the SDK scheduler. Audio has a separate bounded
+ * PCM FIFO so slow display work cannot overwrite a buffer being inferred. */
+typedef enum { EVENT_TICK, EVENT_PROX, EVENT_GESTURE } event_t;
+static volatile uint32_t scheduled_events;
+static void schedule_event(event_t event);
+static void tick_process(void);
+static void prox_process(void);
+static void gesture_process(void);
 
-/******************************************************************************/
-/***************************** Interrupt handlers *****************************/
-/**
- * PDM: hand a full buffer to the main loop and supply the next one.
- */
-static void pdm_handler(nrfx_pdm_evt_t const *const p_evt) {
-  if (p_evt->buffer_released) { // 1) full buffer
-    // skip ~200 ms (10 x 20 ms) of start-up transient
-    if (pdm_released_count < 10) {
-      pdm_released_count++;
-    } else {
-      pdm_ready_buf = p_evt->buffer_released;
-    }
+static void dispatch_event(void *data, uint16_t size) {
+  (void)size;
+  event_t event = *(event_t *)data;
+  switch (event) {
+  case EVENT_TICK: tick_process(); break;
+  case EVENT_PROX: prox_process(); break;
+  case EVENT_GESTURE: gesture_process(); break;
   }
-
-  if (p_evt->buffer_requested) { // 2) next buffer
-    nrfx_pdm_buffer_set(pdm_buf[pdm_next], KWS_HOP);
-    pdm_next ^= 1; // 0 <-> 1
-  }
+  /* Keep the bit set during blocking sensor work: timer arrivals coalesce,
+   * instead of continuously replenishing the queue faster than it drains. */
+  CRITICAL_REGION_ENTER();
+  scheduled_events &= ~(1u << event);
+  CRITICAL_REGION_EXIT();
+  /* A tick or edge received while its handler ran must not wait for a new
+   * interrupt. Gesture polls, in contrast, intentionally coalesce. */
+  if (event == EVENT_TICK && tick_pending) { schedule_event(EVENT_TICK); }
+  if (event == EVENT_PROX && prox_pending) { schedule_event(EVENT_PROX); }
 }
 
-/**
- * APDS-9960 interrupt pin: proximity detected.
- */
+static void schedule_event(event_t event) {
+  CRITICAL_REGION_ENTER();
+  if (!(scheduled_events & (1u << event))) {
+    /* At most three sources, at most one queued/running entry per source. */
+    APP_ERROR_CHECK(app_sched_event_put(&event, sizeof(event), dispatch_event));
+    scheduled_events |= 1u << event;
+  }
+  CRITICAL_REGION_EXIT();
+}
+
 static void int_pin_handler(nrf_drv_gpiote_pin_t pin,
-                            nrf_gpiote_polarity_t action) {
+                           nrf_gpiote_polarity_t action) {
+  (void)pin;
+  (void)action;
   prox_pending = true;
+  schedule_event(EVENT_PROX);
 }
 
-/**
- * 1-sec tick: advance the clock and the idle counters.
- */
-static void tick_timer_handler(nrf_timer_event_t event_type, void *p_context) {
-  // count idle seconds for the screen timeout
-  if (idle_sec < IDLE_COUNT_MAX) {
-    idle_sec++;
-  }
-
-  // tick the oled clock
-  if (clock_sec < SECONDS_PER_DAY - 1) { // 23:59:59
-    clock_sec++;
-  } else {
-    clock_sec = 0;
-  }
-  tick_pending = true;
-
-  if (is_gesture_mode) {
-    if (gesture_idle_sec < IDLE_COUNT_MAX) {
-      gesture_idle_sec++;
-    }
-  }
+static void tick_timer_handler(void *context) {
+  (void)context;
+  nrf_atomic_u32_add(&tick_pending, 1);
+  schedule_event(EVENT_TICK);
 }
 
-/**
- * One-shot LED timer expired: turn the gesture LEDs off.
- */
-static void led_timer_handler(nrf_timer_event_t event_type, void *p_context) {
+static void led_timer_handler(void *context) {
+  (void)context;
+  /* A GPIO-only ISR preserves the 100 ms pulse even during slow I2C work.
+   * Deferring this could apply an old timeout to a newly restarted pulse. */
   bsp_board_leds_off();
-  nrf_drv_timer_disable(&m_led_timer);
+}
+
+static void gesture_timer_handler(void *context) {
+  (void)context;
+  schedule_event(EVENT_GESTURE);
 }
 
 /******************************************************************************/
@@ -159,7 +163,7 @@ static void int_pin_init(void) {
   err_code = nrf_drv_gpiote_init();
   APP_ERROR_CHECK(err_code);
 
-  nrf_drv_gpiote_in_config_t in_config = GPIOTE_CONFIG_IN_SENSE_HITOLO(true);
+  nrf_drv_gpiote_in_config_t in_config = GPIOTE_CONFIG_IN_SENSE_HITOLO(false);
   in_config.pull = NRF_GPIO_PIN_PULLUP;
 
   err_code = nrf_drv_gpiote_in_init(APDS_INT_PIN, &in_config, int_pin_handler);
@@ -169,51 +173,17 @@ static void int_pin_init(void) {
 }
 
 static void tick_timer_init(void) {
-  uint32_t time_ticks;
-  ret_code_t err_code;
-
-  // Configure m_tick_timer; Modified from TIMER_LED in timer example
-  nrf_drv_timer_config_t timer_cfg = NRF_DRV_TIMER_DEFAULT_CONFIG;
-  err_code = nrf_drv_timer_init(&m_tick_timer, &timer_cfg, tick_timer_handler);
-  APP_ERROR_CHECK(err_code);
-  time_ticks = nrf_drv_timer_ms_to_ticks(&m_tick_timer, TICK_INTERVAL_MS);
-  nrf_drv_timer_extended_compare(&m_tick_timer, NRF_TIMER_CC_CHANNEL0,
-                                 time_ticks,
-                                 NRF_TIMER_SHORT_COMPARE0_CLEAR_MASK, true);
-  nrf_drv_timer_enable(&m_tick_timer);
+  APP_ERROR_CHECK(app_timer_create(&m_tick_timer, APP_TIMER_MODE_REPEATED,
+                                  tick_timer_handler));
+  APP_ERROR_CHECK(app_timer_start(m_tick_timer,
+                                 APP_TIMER_TICKS(TICK_INTERVAL_MS), NULL));
+  APP_ERROR_CHECK(app_timer_create(&m_gesture_timer, APP_TIMER_MODE_REPEATED,
+                                  gesture_timer_handler));
 }
 
-/**
- * One-shot timer that turns the LEDs off LED_ON_MS after a gesture.
- * It is started by gesture_led_feedback() and stops itself on compare.
- */
 static void led_timer_init(void) {
-  uint32_t time_ticks;
-  ret_code_t err_code;
-
-  nrf_drv_timer_config_t timer_cfg = NRF_DRV_TIMER_DEFAULT_CONFIG;
-  err_code = nrf_drv_timer_init(&m_led_timer, &timer_cfg, led_timer_handler);
-  APP_ERROR_CHECK(err_code);
-  time_ticks = nrf_drv_timer_ms_to_ticks(&m_led_timer, LED_ON_MS);
-  nrf_drv_timer_extended_compare(&m_led_timer, NRF_TIMER_CC_CHANNEL0,
-                                 time_ticks, NRF_TIMER_SHORT_COMPARE0_STOP_MASK,
-                                 true);
-}
-
-static void pdm_init(void) {
-  ret_code_t err_code;
-
-  nrfx_pdm_config_t pdm_config =
-      NRFX_PDM_DEFAULT_CONFIG(MIC_CLK_PIN, MIC_DOUT_PIN);
-  err_code = nrfx_pdm_init(&pdm_config, pdm_handler);
-  APP_ERROR_CHECK(err_code);
-
-  // 1.280 MHz / 80 = 16 kHz (MP34DT06J needs >= 1.2 MHz clock).
-  // nrfx in SDK 17.1 has no RATIO option, so set the register directly.
-  NRF_PDM->RATIO = PDM_RATIO_RATIO_Ratio80 << PDM_RATIO_RATIO_Pos;
-
-  err_code = nrfx_pdm_start();
-  APP_ERROR_CHECK(err_code);
+  APP_ERROR_CHECK(app_timer_create(&m_led_timer, APP_TIMER_MODE_SINGLE_SHOT,
+                                  led_timer_handler));
 }
 
 /******************************************************************************/
@@ -233,6 +203,7 @@ static void gesture_mode_update(int gesture) {
       NRF_LOG_INFO("Switching to proximity mode failed!");
     } else {
       is_gesture_mode = false;
+      APP_ERROR_CHECK(app_timer_stop(m_gesture_timer));
     }
   }
 }
@@ -266,9 +237,8 @@ static void gesture_led_feedback(int gesture) {
   }
 
   // (re)start the one-shot timer from zero
-  nrf_drv_timer_disable(&m_led_timer);
-  nrf_drv_timer_clear(&m_led_timer);
-  nrf_drv_timer_enable(&m_led_timer);
+  APP_ERROR_CHECK(app_timer_stop(m_led_timer));
+  APP_ERROR_CHECK(app_timer_start(m_led_timer, APP_TIMER_TICKS(LED_ON_MS), NULL));
 }
 
 static void clock_handle_gesture(int gesture) {
@@ -343,6 +313,7 @@ static void gallery_enter(void) {
 
   idle_sec = 0;
   screen_mode = SCREEN_MODE_GALLERY;
+  audio_stream_set_listening(false);
   is_clock_shown = false;
 
   if (oled_show_cat(gallery_cat_num) != NRF_SUCCESS) {
@@ -387,23 +358,21 @@ static void wake_word_check(float dbfs) {
  * Feed a filled PDM buffer to the keyword spotter.
  */
 static void audio_process(void) {
-  if (!pdm_ready_buf) {
-    return;
-  }
-  int16_t *p = pdm_ready_buf;
-  pdm_ready_buf = NULL;
-
+  int16_t hop[KWS_HOP];
+  bool discontinuity;
   if (!audio_should_listen()) {
-    is_listening = false; // drop this hop
+    is_listening = false;
     return;
   }
-  if (!is_listening) {
-    // first hop after audio was ignored: do not mix old and new audio
+  if (!audio_stream_take(hop, &discontinuity)) {
+    return;
+  }
+  if (!is_listening || discontinuity) {
     kws_reset();
     is_listening = true;
   }
 
-  float dbfs = kws_push_hop(p);
+  float dbfs = kws_push_hop(hop);
   wake_word_check(dbfs);
 }
 
@@ -413,11 +382,21 @@ static void audio_process(void) {
  * it when the screen wakes up.
  */
 static void tick_process(void) {
-  if (!tick_pending) {
+  uint32_t ticks = nrf_atomic_u32_fetch_store(&tick_pending, 0);
+  if (!ticks) {
     return;
   }
-  if (idle_sec == SCREEN_TIMEOUT_SEC) {
-    oled_display_off();
+  /* Count every elapsed tick, even if display/sensor work delayed dispatch.
+   * Preserve the original tick-based timeout policy (>3 and >=5). */
+  while (ticks--) {
+    clock_sec = (clock_sec + 1) % SECONDS_PER_DAY;
+    if (idle_sec < IDLE_COUNT_MAX) { idle_sec++; }
+    if (is_gesture_mode && gesture_idle_sec < IDLE_COUNT_MAX) {
+      gesture_idle_sec++;
+    }
+  }
+  if (idle_sec >= SCREEN_TIMEOUT_SEC) {
+    if (oled_is_display_on()) { oled_display_off(); }
     screen_mode = SCREEN_MODE_CLOCK;
     is_clock_shown = true;
   }
@@ -426,7 +405,6 @@ static void tick_process(void) {
       NRF_LOG_INFO("oled_show_clock failed!");
     }
   }
-  tick_pending = false;
 }
 
 /**
@@ -448,11 +426,14 @@ static void prox_process(void) {
     }
     oled_display_on();
   }
+  audio_stream_set_listening(false);
   if (!apds_switch_to_gesture()) {
     NRF_LOG_INFO("Switching to gesture mode failed!");
   } else {
     is_gesture_mode = true;
     gesture_idle_sec = 0;
+    APP_ERROR_CHECK(app_timer_start(m_gesture_timer,
+                                   APP_TIMER_TICKS(GESTURE_POLL_MS), NULL));
   }
 }
 
@@ -480,6 +461,13 @@ static void gesture_process(void) {
   gesture_mode_update(gesture);
 }
 
+static void time_sync_process(void) {
+  uint32_t t = update_clock();
+  if (t != UINT32_MAX) {
+    clock_sec = (int)t;
+  }
+}
+
 /******************************************************************************/
 /************************ LAB 4: BLE & Custom Functios ************************/
 int main(void) {
@@ -493,6 +481,12 @@ int main(void) {
   NRF_LOG_INFO("\r\nLab4 started.");
   NRF_LOG_FLUSH();
 
+  APP_SCHED_INIT(sizeof(event_t), 8);
+  APP_ERROR_CHECK(app_timer_init());
+  APP_ERROR_CHECK(nrf_pwr_mgmt_init());
+  watch_wait_init();
+  ble_stack_init();
+
   apds_init();
   oled_init();
   bsp_board_init(BSP_INIT_LEDS);
@@ -500,12 +494,8 @@ int main(void) {
   int_pin_init();
   tick_timer_init();
   led_timer_init();
-  APP_ERROR_CHECK(app_timer_init());
-
   kws_init();
-  pdm_init();
-
-  ble_stack_init();
+  audio_stream_init();
   gap_params_init();
   gatt_init();
   db_discovery_init();
@@ -522,14 +512,15 @@ int main(void) {
   }
 
   while (true) {
+    app_sched_execute();
+    time_sync_process();
+    audio_stream_set_listening(audio_should_listen());
+    audio_stream_process_power();
     audio_process();
-    tick_process();
-    prox_process();
-    gesture_process();
-
-    uint32_t t = update_clock();
-    if (t != UINT32_MAX) {
-      clock_sec = t;
+    audio_stream_set_listening(audio_should_listen());
+    audio_stream_process_power();
+    if (!NRF_LOG_PROCESS() && !audio_stream_pending() && !scheduled_events) {
+      nrf_pwr_mgmt_run();
     }
   }
 }

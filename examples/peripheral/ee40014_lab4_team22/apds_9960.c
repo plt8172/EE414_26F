@@ -7,7 +7,7 @@
 #include "boards.h"
 
 #include "app_error.h"
-#include "nrf_delay.h"
+#include "watch_wait.h"
 #include "nrf_drv_twi.h"
 
 // APDS-9960 slave address: 0x39
@@ -129,7 +129,7 @@ static ret_code_t apds_write_reg(uint8_t reg, uint8_t value) {
   if (err_code != NRF_SUCCESS) {
     return err_code;
   }
-  nrf_delay_ms(APDS_TWI_DELAY_MS);
+  watch_wait_ms(APDS_TWI_DELAY_MS);
 
   return NRF_SUCCESS;
 }
@@ -143,7 +143,7 @@ static ret_code_t apds_write_addr(uint8_t reg) {
   if (err_code != NRF_SUCCESS) {
     return err_code;
   }
-  nrf_delay_ms(APDS_TWI_DELAY_MS);
+  watch_wait_ms(APDS_TWI_DELAY_MS);
 
   return NRF_SUCCESS;
 }
@@ -156,13 +156,13 @@ static ret_code_t apds_read_reg(uint8_t reg, uint8_t *buf, uint8_t len) {
   if (err_code != NRF_SUCCESS) {
     return err_code;
   }
-  nrf_delay_ms(APDS_TWI_DELAY_MS);
+  watch_wait_ms(APDS_TWI_DELAY_MS);
 
   err_code = nrf_drv_twi_rx(&m_twi, APDS_ADDR, buf, len);
   if (err_code != NRF_SUCCESS) {
     return err_code;
   }
-  nrf_delay_ms(APDS_TWI_DELAY_MS);
+  watch_wait_ms(APDS_TWI_DELAY_MS);
 
   return NRF_SUCCESS;
 }
@@ -212,22 +212,22 @@ void apds_init(void) {
 /******************** Helper functions for gesture sensing ********************/
 static int gestureFIFOAvailable(void) {
   uint8_t r;
-  nrf_delay_ms(5);
+  watch_wait_ms(5);
 
   if (apds_read_reg(APDS_REG_GSTATUS, &r, 1) != NRF_SUCCESS) {
     return -1;
   }
-  nrf_delay_ms(5);
+  watch_wait_ms(5);
 
   if ((r & 0x01U) == 0) {
     return -2; // GVALID(Gesture FIFO Data): GSTATUS<0>.
   }
-  nrf_delay_ms(5);
+  watch_wait_ms(5);
 
   if (apds_read_reg(APDS_REG_GFLVL, &r, 1) != NRF_SUCCESS) {
     return -3;
   }
-  nrf_delay_ms(5);
+  watch_wait_ms(5);
 
   return r;
 }
@@ -243,7 +243,7 @@ int apds_read_gesture(void) {
 void apds_handle_gesture(void) {
   // You may change the threshold for better use of gesture sensing
   const int gestureThreshold = 30;
-  nrf_delay_ms(10);
+  watch_wait_ms(10);
 
   int available = gestureFIFOAvailable();
   if (available <= 0 || available > 32) {
@@ -254,7 +254,7 @@ void apds_handle_gesture(void) {
   if (apds_read_reg(APDS_REG_GFIFO, fifo_data, available * 4) != NRF_SUCCESS) {
     return;
   }
-  nrf_delay_ms(10);
+  watch_wait_ms(10);
 
   for (int i = 0; i + 3 < available * 4; i += 4) {
     uint8_t u, d, l, r;
