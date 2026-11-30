@@ -30,7 +30,7 @@
 #define LED_ON_MS 100         // LED on-time after a gesture
 
 #define SECONDS_PER_DAY 86400
-#define SCREEN_TIMEOUT_SEC 5 // Turn the OLED off after this idle time
+#define SCREEN_TIMEOUT_SEC 5  // Turn the OLED off after this idle time
 #define GESTURE_TIMEOUT_SEC 3 // Return to proximity mode after this idle time
 #define IDLE_COUNT_MAX 25     // Saturation value of idle counters (no overflow)
 
@@ -527,9 +527,20 @@ int main(void) {
     prox_process();
     gesture_process();
 
+    // cts process functionality
     uint32_t t = update_clock();
     if (t != UINT32_MAX) {
       clock_sec = t;
+      if (!oled_is_display_on()) {
+        if (is_clock_shown) {
+          if (oled_show_clock(clock_sec) != NRF_SUCCESS) {
+            NRF_LOG_INFO("oled_show_clock failed!");
+          }
+        }
+        oled_display_on();
+        idle_sec = 0;
+        gesture_idle_sec = 0;
+      }
     }
   }
 }

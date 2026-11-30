@@ -22,7 +22,7 @@
 #define KWS_T1 ((KWS_T0 - KWS_C1_K) / KWS_C1_S + 1)
 #define KWS_T2 ((KWS_T1 - KWS_C2_K) / KWS_C2_S + 1)
 #define KWS_STRIDE_HOPS 10   /* 추론 간격: 10 hop = 200 ms */
-#define KWS_THR 0.5f         /* wake 확률 임계값 */
+#define KWS_THR 0.3f         /* wake 확률 임계값 */
 #define KWS_CONSEC 2         /* 연속 몇 번 넘어야 감지 */
 #define KWS_COOLDOWN_HOPS 50 /* 감지 후 무시 구간: 50 hop = 1 s */
 
